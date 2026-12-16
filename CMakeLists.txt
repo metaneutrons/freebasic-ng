@@ -237,6 +237,9 @@ if(FB_BUILD_TESTS OR FB_BUILD_LEGACY_UNIT_TESTS OR
     if(FB_BUILD_COMPILER)
         fb_add_compiler_regression(data-statement
             SOURCE test/cmake/data-statement.bas)
+        fb_add_compiler_regression(gosub-setjmp
+            SOURCE test/cmake/gosub-setjmp.bas
+            FBC_FLAGS -lang fblite -z gosub-setjmp)
         fb_add_compiler_regression(error-check-handler
             SOURCE test/cmake/error-check-handler.bas
             FBC_FLAGS -e)
