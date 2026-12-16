@@ -7613,6 +7613,11 @@ private sub _close( )
 	''
 	edbgEmitFooter( )
 
+	'' Tell the ELF linker this object needs no executable stack.
+	if( fbTargetSupportsELF( ) ) then
+		outEx( ".section .note.GNU-stack,"""",@progbits" + NEWLINE )
+	end if
+
 	''
 	if( env.outf.num <> 0 ) then
 		if( close( #env.outf.num ) <> 0 ) then
