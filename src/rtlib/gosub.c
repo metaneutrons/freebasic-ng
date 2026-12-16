@@ -3,8 +3,8 @@
 #include "fb.h"
 #include <setjmp.h>
 
-/* See error.c: fb_SetJmp uses __mingw_setjmp() on Windows ARM64, so the
-   matching MinGW non-SEH longjmp entry point is required here too. */
+/* Windows ARM64 uses _setjmpex(buf, NULL) without SEH. MinGW's default
+   longjmp macro may select SEH unwinding, so use its non-SEH helper. */
 #if defined(__MINGW32__) && defined(__aarch64__)
 #define fb_GosubLongJmp __mingw_longjmp
 #else

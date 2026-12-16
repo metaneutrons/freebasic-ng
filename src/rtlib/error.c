@@ -3,9 +3,8 @@
 #include "fb.h"
 #include <setjmp.h>
 
-/* The compiler emits __mingw_setjmp() for Windows ARM64.  When Clang enables
-   SEH, MinGW's longjmp() macro instead selects the _setjmpex() family, whose
-   buffers are incompatible with __mingw_setjmp().  Keep this pair together. */
+/* Windows ARM64 uses _setjmpex(buf, NULL) without SEH. MinGW's default
+   longjmp macro may select SEH unwinding, so use its non-SEH helper. */
 #if defined(__MINGW32__) && defined(__aarch64__)
 #define fb_ErrorLongJmp __mingw_longjmp
 #else

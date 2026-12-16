@@ -95,16 +95,17 @@
 		) _
 	 }
 
-	'' Windows ARM64 __mingw_setjmp()
+	'' Windows ARM64 _setjmpex()
 	dim shared as FB_RTL_PROCDEF funcdata1_winarm64( 0 to ... ) = _
 	{ _
-		/' function fb_SetJmp cdecl( byval buf as any ptr ) as long '/ _
+		/' function fb_SetJmp cdecl( byval buf as any ptr, byval frame as any ptr ) as long '/ _
 		( _
-			@FB_RTL_SETJMP, @"__mingw_setjmp", _
+			@FB_RTL_SETJMP, @"_setjmpex", _
 			FB_DATATYPE_LONG, FB_FUNCMODE_CDECL, _
 			NULL, FB_RTL_OPT_NONE, _
-			1, _
+			2, _
 			{ _
+				( typeAddrOf( FB_DATATYPE_VOID ), FB_PARAMMODE_BYVAL, FALSE ), _
 				( typeAddrOf( FB_DATATYPE_VOID ), FB_PARAMMODE_BYVAL, FALSE ) _
 			} _
 		), _
@@ -140,8 +141,6 @@ sub rtlGosubModInit( )
 	'' point as the setjmp GOSUB implementation, even in dialects that do not
 	'' permit GOSUB itself.
 	if( env.clopt.target = FB_COMPTARGET_WIN32 ) then
-		'' Windows x86_64 uses MinGW's two-argument _setjmp().  Windows
-		'' AArch64 exposes the one-argument __mingw_setjmp() helper.
 		if( fbGetCpuFamily() = FB_CPUFAMILY_X86_64 ) then
 			rtlAddIntrinsicProcs( @funcdata1_win64(0) )
 		elseif( fbGetCpuFamily() = FB_CPUFAMILY_AARCH64 ) then
@@ -261,18 +260,11 @@ function rtlSetJmp _
 		exit function
 	end if
 
-	'' mingw 64bit takes 2 arguments
-	'' see also ast-gosub.bas:astGosubAddJump()
-	''
-	'' from win64 setjmp.h it looks like mingw_getsp() is needed for the second
-	'' parameter, but this causes the longjmp() to fail later in msvcrt/ntdll.
-	'' It appears that when the second parameter is NULL, then there is no
-	'' extra actions taken in the stack unwind and gosub 'works'.  Maybe the
-	'' second parameter is for an exception record?  The documentation on this
-	'' is scarce.
-
+	'' Pass a null frame for non-SEH jumps. On Windows ARM64 this
+	'' selects the _setjmpex mode paired with __mingw_longjmp in rtlib.
 	if( (env.clopt.target = FB_COMPTARGET_WIN32) and _
-	    (fbGetCpuFamily() = FB_CPUFAMILY_X86_64) ) then
+	    ((fbGetCpuFamily() = FB_CPUFAMILY_X86_64) or _
+	     (fbGetCpuFamily() = FB_CPUFAMILY_AARCH64)) ) then
 		if( astNewARG( proc, astNewCONSTi( 0 ) ) = NULL ) then
 			exit function
 		end if
