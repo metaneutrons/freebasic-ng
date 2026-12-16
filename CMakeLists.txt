@@ -330,6 +330,9 @@ if(FB_BUILD_TESTS OR FB_BUILD_LEGACY_UNIT_TESTS OR
         # Linux x86 only, like the native compiler backends above.
         if(FB_TARGET_OS STREQUAL "linux" AND FB_TARGET_ARCH STREQUAL "x86_64")
             fb_add_fsyntax_test(fsyntax-gas64 FBC_FLAGS -gen gas64)
+            add_test(NAME compiler.elf-stack
+                COMMAND bash "${CMAKE_SOURCE_DIR}/test/cmake/elf-stack.sh"
+                    "$<TARGET_FILE:fbc>")
         endif()
         if(FB_TARGET_OS STREQUAL "linux" AND FB_TARGET_ARCH STREQUAL "x86")
             fb_add_fsyntax_test(fsyntax-gas FBC_FLAGS -gen gas)

@@ -3349,6 +3349,11 @@ private sub _emitend( )
 		dbg_emitstr()
 	end if
 
+	'' Tell the ELF linker this object needs no executable stack.
+	if( fbTargetSupportsELF( ) ) then
+		asm_section( ".note.GNU-stack,"""",@progbits" )
+	end if
+
 	' flush all sections to file
 	if( env.outf.num <> 0 ) then
 		if( put( #env.outf.num, , ctx.head_txt ) <> 0 ) then
