@@ -343,10 +343,10 @@ private function hParamDecl _
 	if( lexGetToken( ) = CHAR_LPRNT ) then
 		lexSkipToken( )
 
-		'' BYVAL/BYREF cannot be used; array() parameters always
-		'' implicitly are BYDESC
-		if( mode <> INVALID ) then
-			hParamError( proc, id )
+		'' BYVAL cannot be used; array() parameters always
+		'' implicitly are BYDESC.
+		if( mode = FB_PARAMMODE_BYVAL ) then
+			hParamError( proc, id, FB_ERRMSG_BYVALARRAYNOTALLOWED )
 		end if
 		mode = FB_PARAMMODE_BYDESC
 
@@ -491,6 +491,8 @@ private function hParamDecl _
 				hParamWarning( proc, id, FB_WARNINGMSG_PARAMSIZETOOBIG, 0 )
 			end if
 		end if
+	elseif( dtype = FB_DATATYPE_VOID ) then
+		param->stats or= FB_SYMBSTATS_PARAMANY
 	end if
 
 	'' ('=' (expr | ANY))?
