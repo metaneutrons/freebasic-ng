@@ -394,7 +394,11 @@ private function hCheckByDescParam _
 	end if
 
 	'' same type? (don't check if it's a rtl proc, or a forward call)
+	'' A typed definition does not narrow the prototype at call sites.
 	sym_dtype = symbGetType( param )
+	if( param->stats and FB_SYMBSTATS_PARAMANY ) then
+		sym_dtype = FB_DATATYPE_VOID
+	end if
 	if( (parent->call.isrtl = FALSE) and (sym_dtype <> FB_DATATYPE_VOID) ) then
 		if( (typeGetClass( arg_dtype ) <> typeGetClass( sym_dtype )) or _
 			(typeGetSize( arg_dtype ) <> typeGetSize( sym_dtype )) ) then
@@ -835,7 +839,7 @@ private function hCheckParam _
 
 	case FB_PARAMMODE_BYREF
 		'' as any?
-		if( param_dtype = FB_DATATYPE_VOID ) then
+		if( (param_dtype = FB_DATATYPE_VOID) or (param->stats and FB_SYMBSTATS_PARAMANY) ) then
 			hCheckVoidParam( parent, param, n )
 			return TRUE
 		end if
