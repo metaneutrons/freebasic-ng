@@ -7653,17 +7653,20 @@ private sub _emitmem(byval op as integer,byval v1 as IRVREG ptr,byval v2 as IRVR
 							asm_code("mov QWORD PTR [rax], 0")
 						end if
 					else
-						dim as ulongint fill4 = (fillchar and 255)
-						fill4 or= fill4 shl 8
-						fill4 or= fill4 shl 16
+						dim as ulongint fill8 = (fillchar and 255)
+						fill8 or= fill8 shl 8
+						fill8 or= fill8 shl 16
+						fill8 or= fill8 shl 32
+
+						dim as integer tempreg = reg_findfree(999997)
+						asm_code("mov "+*regstrq(tempreg)+", "+Str(fill8))
 						if v1->typ=IR_VREGTYPE_REG then
-							asm_code("mov DWORD PTR ["+op1+"], " + str(fill4))
-							asm_code("mov DWORD PTR 4["+op1+"], " + str(fill4))
+							asm_code("mov QWORD PTR ["+op1+"], " + *regstrq(tempreg))
 						else
 							asm_code(instruc+"rax, "+op1)
-							asm_code("mov DWORD PTR [rax], " + str(fill4))
-							asm_code("mov DWORD PTR 4[rax], " + str(fill4))
+							asm_code("mov QWORD PTR [rax], " + *regstrq(tempreg))
 						end if
+						reghandle(tempreg) = KREGFREE
 					end if
 			end select
 
