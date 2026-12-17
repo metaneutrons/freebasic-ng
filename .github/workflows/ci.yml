@@ -180,6 +180,18 @@ jobs:
           cmake --install build --prefix stage
           python3 scripts/verify-installed-fbc.py --prefix stage --expected-host "${{ matrix.expected_host }}" --require-gfxlib
 
+      - name: Test Darwin C++ interoperability
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p build/cpp-interop
+          for test_case in call call2 class derived; do
+            clang++ -mmacosx-version-min=11.0 -Wno-attributes -c "tests/cpp/${test_case}-cpp.cpp" \
+              -o "build/cpp-interop/${test_case}.o"
+            stage/bin/fbc "tests/cpp/${test_case}-fbc.bas" "build/cpp-interop/${test_case}.o" \
+              -x "build/cpp-interop/${test_case}"
+            "build/cpp-interop/${test_case}"
+          done
+
       - name: Smoke-test native Cocoa graphics
         if: runner.os == 'macOS'
         run: python3 scripts/verify-cocoa-gfx.py --prefix stage
