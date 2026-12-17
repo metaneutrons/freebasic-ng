@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.26.1](https://github.com/metaneutrons/freebasic-ng/compare/v1.26.0...v1.26.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **compiler:** correct Unicode escape lengths, macro comments and QB masks ([#225](https://github.com/metaneutrons/freebasic-ng/issues/225)) ([f005be4](https://github.com/metaneutrons/freebasic-ng/commit/f005be496160d279ebc661a3fa5ee2e728997d97))
+* **compiler:** disambiguate BASIC symbols that match assembler keywords ([#228](https://github.com/metaneutrons/freebasic-ng/issues/228)) ([d247763](https://github.com/metaneutrons/freebasic-ng/commit/d24776379056be92a40eb0a753c8296f5a97598e))
+* **compiler:** mark x86 ELF stacks non-executable ([#224](https://github.com/metaneutrons/freebasic-ng/issues/224)) ([2ec578a](https://github.com/metaneutrons/freebasic-ng/commit/2ec578af59920484818912d3931d229b08d309f7))
+* **compiler:** preserve AS ANY prototypes and accept BYREF arrays ([#227](https://github.com/metaneutrons/freebasic-ng/issues/227)) ([ae37e77](https://github.com/metaneutrons/freebasic-ng/commit/ae37e7756f3a82db6a4d5856a05183f5b88ab202))
+* **compiler:** use _setjmpex for Windows ARM64 non-SEH jumps ([#223](https://github.com/metaneutrons/freebasic-ng/issues/223)) ([d5cb272](https://github.com/metaneutrons/freebasic-ng/commit/d5cb27274c637dd43cec0cbbe6dfcefa5dd456fa))
+* **gas64:** backport memory operations and small aggregate returns ([#230](https://github.com/metaneutrons/freebasic-ng/issues/230)) ([7cc9e89](https://github.com/metaneutrons/freebasic-ng/commit/7cc9e89c07586219f748818a81929060d9366e0d))
+* **gas64:** backport variadic calls and floating-point argument fixes ([#229](https://github.com/metaneutrons/freebasic-ng/issues/229)) ([dd0d94f](https://github.com/metaneutrons/freebasic-ng/commit/dd0d94f9608cb08be0fccae3f622b3bb20e5c5f1))
+* **gas64:** initialize nested fixed strings with safe eight-byte fills ([#226](https://github.com/metaneutrons/freebasic-ng/issues/226)) ([e0758c9](https://github.com/metaneutrons/freebasic-ng/commit/e0758c921a1496eb4a839c23cdd20cebe1fc2f2c))
+* **release:** wait for Homebrew formula qualification ([#219](https://github.com/metaneutrons/freebasic-ng/issues/219)) ([1bc4d1a](https://github.com/metaneutrons/freebasic-ng/commit/1bc4d1a69f665f189c16352327ca17e271f38cf2))
+
 ## [1.26.0](https://github.com/metaneutrons/freebasic-ng/compare/v1.25.2...v1.26.0) (2026-11-26)
 
 
