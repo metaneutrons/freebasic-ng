@@ -1764,18 +1764,14 @@ function cProcHeader _
 		end if
 	end if
 
-	if( proc ) then
-		var is_global = (symbGetAttrib( proc ) and _
-			(FB_SYMBATTRIB_COMMON or FB_SYMBATTRIB_PUBLIC or _
-			FB_SYMBATTRIB_EXTERN or FB_SYMBATTRIB_SHARED)) <> 0
-
-		'' only warn if the symbol is global and in the global namespace
-		if( is_global ) then
-			if( (len(id) > 0) and (symbGetNamespace( proc ) = @symbGetGlobalNamespc( )) ) then
-				if( parserIsGlobalAsmKeyword( @id ) ) then
-					errReportWarnEx( FB_WARNINGMSG_RESERVEDGLOBALSYMBOL, @id , lexLineNum( ) )
-				end if
+	if( proc andalso (symbGetNamespace( proc ) = @symbGetGlobalNamespc( )) ) then
+		'' Explicit names must stay unchanged, even if the assembler reserves them.
+		if( proc->stats and FB_SYMBSTATS_HASALIAS ) then
+			if( parserIsGlobalAsmKeyword( proc->id.alias ) ) then
+				errReportWarnEx( FB_WARNINGMSG_RESERVEDGLOBALSYMBOL, proc->id.alias, lexLineNum( ) )
 			end if
+		elseif( symbIsExport( proc ) andalso parserIsGlobalAsmKeyword( @id ) ) then
+			errReportWarnEx( FB_WARNINGMSG_RESERVEDGLOBALSYMBOL, @id, lexLineNum( ) )
 		end if
 	end if
 

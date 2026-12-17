@@ -8,6 +8,7 @@
 #include once "flist.bi"
 #include once "hash.bi"
 #include once "ir.bi"
+#include once "parser.bi"
 
 type FB_MANGLEABBR
 	idx             as integer
@@ -840,9 +841,14 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 			if( symbGetMangling( sym ) = FB_MANGLING_BASIC ) then
 				id = *sym->id.name
 				'' !!! TODO !!! - if backend is gas, then can't mix gcc and gas globals
+
 				select case env.clopt.backend
 				case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GAS64
 					id += "$"
+				case FB_BACKEND_GAS
+					if( (docpp = FALSE) andalso parserIsGlobalAsmKeyword( id ) ) then
+						id += "$"
+					end if
 				end select
 			'' else, the case-sensitive name saved in the alias..
 			else
@@ -1384,6 +1390,9 @@ private sub hMangleProc( byval sym as FBSYMBOL ptr )
 			else
 				mangled += "__get__"
 			end if
+		elseif( (docpp = FALSE) andalso (symbGetMangling( sym ) = FB_MANGLING_BASIC) andalso _
+		        (symbIsExport( sym ) = FALSE) andalso parserIsGlobalAsmKeyword( id ) ) then
+			mangled += "$"
 		end if
 	end if
 
