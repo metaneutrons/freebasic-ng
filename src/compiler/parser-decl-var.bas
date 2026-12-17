@@ -532,18 +532,13 @@ private function hAddVar _
 		sym = symbAddVar( id, idalias, dtype, subtype, lgt, dimensions, dTB(), attrib, _
 		                  iif( fbLangOptIsSet( FB_LANG_OPT_SCOPE ), 0, FB_SYMBOPT_UNSCOPE ) )
 
-		if( sym ) then
-			var is_global = (symbGetAttrib( sym ) and _
-			                (FB_SYMBATTRIB_COMMON or FB_SYMBATTRIB_PUBLIC or _
-			                FB_SYMBATTRIB_EXTERN or FB_SYMBATTRIB_SHARED )) <> 0
-
-			'' only warn if the symbol is global and in the global namespace
-			if( is_global ) then
-				if( (id <> NULL) and (symbGetNamespace( sym ) = @symbGetGlobalNamespc( )) ) then
-					if( parserIsGlobalAsmKeyword( lcase(*id) ) ) then
-						errReportWarnEx( FB_WARNINGMSG_RESERVEDGLOBALSYMBOL, id , lexLineNum( ) )
-					end if
-				end if
+		if( sym andalso symbIsExtern( sym ) andalso _
+		    (symbGetNamespace( sym ) = @symbGetGlobalNamespc( )) ) then
+			if( idalias <> NULL ) then
+				id = idalias
+			end if
+			if( (id <> NULL) andalso parserIsGlobalAsmKeyword( id ) ) then
+				errReportWarnEx( FB_WARNINGMSG_RESERVEDGLOBALSYMBOL, id, lexLineNum( ) )
 			end if
 		end if
 	end if
