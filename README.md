@@ -110,6 +110,11 @@ Windowed, borderless, always-on-top and fullscreen graphics modes are qualified
 on Apple silicon. Detailed support boundaries, output conventions and manual
 qualification records live in the [platform guide](docs/platform-support.md).
 
+On macOS, use `#inclib "framework:CoreFoundation"` to link a system
+framework. Intel Macs also support `-gen gas64` with Mach-O output and
+cycle counting via `-profgen cycles`. Darwin threads use an 8 MiB default
+stack when the size is omitted.
+
 ## Compatibility and identity
 
 FreeBASIC-NG is based on the upstream 1.20.0 development line and aims for
