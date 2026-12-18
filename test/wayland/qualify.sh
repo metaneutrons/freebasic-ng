@@ -65,8 +65,13 @@ weston --backend=headless-backend.so "$renderer" --socket="$WAYLAND_DISPLAY" --i
 server=$!
 wait_socket
 WAYLAND_DEBUG=client timeout 30s env FBGFX=Wayland "$work/weston-probe" 2> "$work/fullscreen.log"
-test "$(grep -c 'xdg_toplevel@.*set_fullscreen(' "$work/fullscreen.log")" = 5
+# libwayland 1.26 prints object IDs with a # instead of @. The request name
+# remains stable across versions. Require all five requests.
+if [[ $(grep -c 'xdg_toplevel.*set_fullscreen(' "$work/fullscreen.log") != 5 ]]; then
+    cat "$work/fullscreen.log" >&2
+    exit 1
+fi
 if [[ "$variant" == full ]]; then
     "$fbc" "$work/egl.bas" -x "$work/egl-probe"
-    timeout 30s env FBGFX=OpenGL "$work/egl-probe"
+    timeout 30s env FBGFX=OpenGL "$work/egl-probe" || { code=$?; echo "EGL probe failed: $code" >&2; exit "$code"; }
 fi
