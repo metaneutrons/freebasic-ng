@@ -12,6 +12,9 @@ if(WIN32)
 elseif(UNIX)
     # All unix-like systems share the unix/ directory
     file(GLOB RTLIB_UNIX_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/unix/*.c")
+    # The optional Wayland key translation is private to the graphics backend.
+    list(FILTER RTLIB_UNIX_SOURCES EXCLUDE REGEX "scancodes_wayland\\.c$")
+
 
     # OS-specific overrides
     if(FB_TARGET_OS STREQUAL "darwin")

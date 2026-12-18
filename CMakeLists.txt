@@ -34,6 +34,7 @@ endif()
 # Options
 option(FB_STANDALONE "Build as self-contained installation" OFF)
 option(FB_BUILD_GFXLIB "Build the graphics library" ON)
+option(FB_ENABLE_WAYLAND "Build the optional native Linux Wayland graphics backend" OFF)
 option(FB_BUILD_COMPILER "Build the fbc compiler" ON)
 option(FB_BUILD_TESTS "Build tests" OFF)
 option(FB_BUILD_LEGACY_UNIT_TESTS
@@ -148,6 +149,10 @@ endif()
 
 # Install paths (needed by subdirectories)
 include(cmake/Install.cmake)
+
+if(FB_ENABLE_WAYLAND AND (NOT FB_TARGET_OS STREQUAL "linux" OR NOT FB_BUILD_GFXLIB))
+    message(FATAL_ERROR "FB_ENABLE_WAYLAND requires Linux and FB_BUILD_GFXLIB=ON")
+endif()
 
 # Runtime library (libfb)
 add_subdirectory(src/rtlib)

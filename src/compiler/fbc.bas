@@ -4472,13 +4472,29 @@ private sub hAddDefaultLibs( )
 				fbcAddDefLibPAth( "/opt/X11/lib" )
 			#endif
 
-			#if (not defined(__FB_DARWIN__)) or defined(ENABLE_XQUARTZ)
-				fbcAddDefLib( "X11" )
-				fbcAddDefLib( "Xext" )
-				fbcAddDefLib( "Xpm" )
-				fbcAddDefLib( "Xrandr" )
-				fbcAddDefLib( "Xrender" )
-			#endif
+			dim as integer gfx_libs = freefile
+			if( (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_LINUX) andalso _
+			    (open( fbc.libpath + FB_HOST_PATHDIV + "fbgfx-libs.txt", for input, as #gfx_libs ) = 0) ) then
+				dim as string libname
+				while not eof( gfx_libs )
+					line input #gfx_libs, libname
+					select case libname
+					case "X11", "Xext", "Xpm", "Xrandr", "Xrender", _
+					     "wayland-client", "wayland-cursor", "xkbcommon", "wayland-egl", "EGL"
+						fbcAddDefLib( libname )
+					end select
+				wend
+				close #gfx_libs
+			else
+				#if (not defined(__FB_DARWIN__)) or defined(ENABLE_XQUARTZ)
+					fbcAddDefLib( "X11" )
+					fbcAddDefLib( "Xext" )
+					fbcAddDefLib( "Xpm" )
+					fbcAddDefLib( "Xrandr" )
+					fbcAddDefLib( "Xrender" )
+				#endif
+			end if
+
 
 		case FB_COMPTARGET_ANDROID
 			errReportEx( FB_ERRMSG_GFXLIBNOTSUPPORTEDFORTARGET, "", -1 )
