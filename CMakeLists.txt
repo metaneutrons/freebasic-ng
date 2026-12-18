@@ -377,6 +377,11 @@ if(FB_BUILD_TESTS OR FB_BUILD_LEGACY_UNIT_TESTS OR
             LIBRARY_SOURCE test/cmake/dylib-testlib.bas)
     endif()
 
+    if(FB_BUILD_COMPILER AND FB_TARGET_OS STREQUAL "darwin")
+        fb_add_compiler_regression(darwin-cycle-profiler
+            SOURCE test/cmake/darwin-cycle-profiler.bas)
+    endif()
+
     # Darwin arm64 uses a pointer __builtin_va_list.  This regression must be
     # built by the native/self-hosted compiler so it validates the generated
     # C path as well as the target ABI model.
