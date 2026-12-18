@@ -267,6 +267,24 @@ add_custom_command(
 )
 add_custom_target(fbrt0 ALL DEPENDS "${FBRT0_OBJ}")
 
+# The Darwin cycle profiler uses the profiling startup object selected by fbc.
+if(FB_TARGET_OS STREQUAL "darwin")
+    set(FBRT2_OBJ "${CMAKE_CURRENT_BINARY_DIR}/fbrt2.o")
+    set(FBRT2_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/static/fbrt2.c")
+    add_custom_command(
+        OUTPUT "${FBRT2_OBJ}"
+        COMMAND ${CMAKE_C_COMPILER} ${FB_RT_CMAKE_C_FLAGS}
+            ${FB_RT_DEBUG_C_FLAGS} ${FB_RT_DEBUG_C_DEFINE_FLAGS}
+            -c -I "${CMAKE_CURRENT_SOURCE_DIR}" -o "${FBRT2_OBJ}" "${FBRT2_SOURCE}"
+        COMMAND_EXPAND_LISTS
+        DEPENDS "${FBRT2_SOURCE}"
+        VERBATIM
+    )
+    add_custom_target(fbrt2 ALL DEPENDS "${FBRT2_OBJ}")
+    install(FILES "${FBRT2_OBJ}" DESTINATION "${FB_INSTALL_LIBDIR}")
+endif()
+
+
 if(FB_NEED_PIC)
     set(FBRT0PIC_OBJ "${CMAKE_CURRENT_BINARY_DIR}/fbrt0pic.o")
     add_custom_command(
