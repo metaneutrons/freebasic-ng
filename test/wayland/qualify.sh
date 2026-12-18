@@ -25,7 +25,8 @@ wayland-scanner private-code "$protocols/stable/xdg-shell/xdg-shell.xml" "$work/
 cc -std=c99 -Wall -Wextra -Werror -I "$work" "$here/compositor.c" "$work/xdg-shell.c" \
     $(pkg-config --cflags --libs wayland-server xkbcommon) -o "$work/compositor"
 cc -std=c99 -Wall -Wextra -Werror -c "$here/resources.c" -o "$work/resources.o"
-"$fbc" "$here/runtime.bas" "$work/resources.o" -x "$work/runtime-probe"
+cp "$here/"*.bas "$work/"
+"$fbc" "$work/runtime.bas" "$work/resources.o" -x "$work/runtime-probe"
 wait_socket() {
     for attempt in {1..100}; do
         [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && return
@@ -49,7 +50,7 @@ kill "$server"
 wait "$server" || true
 server=
 export WAYLAND_DISPLAY=wayland-disconnect
-"$fbc" "$here/disconnect.bas" -x "$work/disconnect-probe"
+"$fbc" "$work/disconnect.bas" -x "$work/disconnect-probe"
 "$work/compositor" "$WAYLAND_DISPLAY" disconnect > "$work/server.log" 2>&1 &
 server=$!
 wait_socket
@@ -57,7 +58,7 @@ timeout 15s env FBGFX=Wayland "$work/disconnect-probe"
 wait "$server"
 server=
 export WAYLAND_DISPLAY=wayland-weston LIBGL_ALWAYS_SOFTWARE=1
-"$fbc" "$here/weston.bas" -x "$work/weston-probe"
+"$fbc" "$work/weston.bas" -x "$work/weston-probe"
 renderer=--use-pixman
 if [[ "$variant" == full ]]; then renderer=--use-gl; fi
 weston --backend=headless-backend.so "$renderer" --socket="$WAYLAND_DISPLAY" --idle-time=0 > "$work/server.log" 2>&1 &
@@ -66,6 +67,6 @@ wait_socket
 WAYLAND_DEBUG=client timeout 30s env FBGFX=Wayland "$work/weston-probe" 2> "$work/fullscreen.log"
 test "$(grep -c 'xdg_toplevel@.*set_fullscreen(' "$work/fullscreen.log")" = 5
 if [[ "$variant" == full ]]; then
-    "$fbc" "$here/egl.bas" -x "$work/egl-probe"
+    "$fbc" "$work/egl.bas" -x "$work/egl-probe"
     timeout 30s env FBGFX=OpenGL "$work/egl-probe"
 fi

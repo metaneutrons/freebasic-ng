@@ -288,6 +288,142 @@ jobs:
           # difference.
           git diff --ignore-cr-at-eol --exit-code
 
+  linux-release-candidate:
+    name: Linux release candidate (${{ matrix.host }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux-x86_64
+            architecture: amd64
+            runner: ubuntu-24.04
+          - host: linux-aarch64
+            architecture: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify Linux release archive
+        shell: bash
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libncurses-dev libffi-dev libx11-dev libxext-dev libxpm-dev libxrandr-dev libxrender-dev libgl-dev libgpm-dev pkg-config libwayland-dev libxkbcommon-dev libegl-dev libegl-mesa0 libgl1-mesa-dri wayland-protocols weston xvfb xauth
+          version=$(sed -nE 's/^FBVERSION[[:space:]]*:=[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' version.mk)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          root="freebasic-ng-$version-$HOST"
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFB_BUILD_GFXLIB=ON -DFB_ENABLE_WAYLAND=ON
+          cmake --build build
+          cmake --install build --prefix "package/$root"
+          mkdir -p candidate clean-room
+          tar -cJf "candidate/$root.tar.xz" -C package "$root"
+          python3 scripts/verify-release-archive.py --archive "candidate/$root.tar.xz" --root "$root" --expected-host "$HOST" --require-wayland
+          tar -xJf "candidate/$root.tar.xz" -C clean-room
+          bash scripts/release/qualify-linux-install.sh "clean-room/$root" "$HOST"
+      - name: Qualify archive replacement from X11-only release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          bash scripts/release/download-previous-linux.sh "$VERSION" "$HOST" "$RUNNER_TEMP/previous-linux"
+          previous=$(find "$RUNNER_TEMP/previous-linux" -name "freebasic-ng-*-$HOST.tar.xz" -type f)
+          active=$(python3 scripts/qualify-release-archive-replace.py --previous "$previous" \
+            --candidate "candidate/freebasic-ng-$VERSION-$HOST.tar.xz" --work-dir replacement)
+          bash scripts/release/qualify-linux-install.sh "$active" "$HOST"
+      - name: Build native Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/debian-work"
+          docker run --rm --env VERSION \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$RUNNER_TEMP/debian-work:/work" \
+            --volume "$GITHUB_WORKSPACE/candidate:/out" debian:bookworm-slim bash -euxo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends build-essential ca-certificates cmake dpkg-dev libffi-dev libgpm-dev libncurses-dev libx11-dev libxext-dev libxpm-dev libxrandr-dev libxrender-dev libgl-dev ninja-build python3 pkg-config libwayland-dev libxkbcommon-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
+              /source/scripts/release/build-debian-package.sh --source-dir /source --work-dir /work/build --output-dir /out --version "$VERSION"
+            '
+      - name: Clean-install and upgrade Debian package
+        shell: bash
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          package="/candidate/freebasic-ng_${VERSION}-1_${ARCHITECTURE}.deb"
+          previous=$(basename "$(find "$RUNNER_TEMP/previous-linux" -name "freebasic-ng_*-1_${ARCHITECTURE}.deb" -type f)")
+          for mode in clean upgrade; do
+            args=("$package")
+            if [[ "$mode" == upgrade ]]; then args+=("/previous/$previous"); fi
+            docker run --rm --volume "$GITHUB_WORKSPACE:/source:ro" \
+              --volume "$GITHUB_WORKSPACE/candidate:/candidate:ro" \
+              --volume "$RUNNER_TEMP/previous-linux:/previous:ro" debian:bookworm-slim \
+              bash /source/scripts/release/qualify-debian-install.sh "${args[@]}"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: linux-candidate-${{ matrix.host }}
+          path: candidate
+          if-no-files-found: error
+
+  linux-aur-qualification:
+    name: Linux AUR qualification (${{ matrix.host }})
+    needs: [changes, linux-release-candidate]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux-x86_64
+            runner: ubuntu-24.04
+            image: archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f
+          - host: linux-aarch64
+            runner: ubuntu-24.04-arm
+            image: menci/archlinuxarm@sha256:43a69f30992b0acb0936b4cc4be3ab0b83e71db3fa2dfee371866e877ef40393
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-candidate-*
+          path: candidate
+          merge-multiple: true
+      - name: Generate AUR recipes from the exact candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^FBVERSION[[:space:]]*:=[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' version.mk)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          git archive --format=tar.gz --prefix="freebasic-ng-$version/" HEAD > "candidate/freebasic-ng-$version-source.tar.gz"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
+          bash scripts/release/generate-pkgbuild-source.sh --version "$version" --base-url "$base" --candidate-dir candidate --output candidate/PKGBUILD.freebasic-ng
+          bash scripts/release/generate-pkgbuild-bin.sh --version "$version" --base-url "$base" --candidate-dir candidate --output candidate/PKGBUILD.freebasic-ng-bin
+          bash scripts/release/download-previous-linux.sh "$version" "$HOST" "$RUNNER_TEMP/previous-linux"
+      - name: Build, upgrade and clean-install AUR packages
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          docker run --rm --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$GITHUB_WORKSPACE/candidate:/candidate:ro" \
+            --volume "$RUNNER_TEMP/previous-linux:/previous:ro" \
+            "$IMAGE" bash /source/scripts/release/qualify-aur-install.sh /candidate /previous "$VERSION"
+
   release-archive-replace:
     name: Release archive replacement contract
     needs: changes
@@ -760,6 +896,8 @@ jobs:
       - documentation
       - build
       - release-archive-replace
+      - linux-release-candidate
+      - linux-aur-qualification
       - darwin-aarch64-selfhost
       - linux-x86_64-legacy-tests
       - linux-x86_64-legacy-debug

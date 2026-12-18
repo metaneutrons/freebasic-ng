@@ -38,7 +38,11 @@ def main() -> int:
         action="store_true",
         help="require and link-test every graphics library variant supported by the host",
     )
+    parser.add_argument("--require-wayland", action="store_true",
+                        help="require the full Linux Wayland and X11 graphics archives")
     args = parser.parse_args()
+    if args.require_wayland and (not args.require_gfxlib or not args.expected_host.startswith("linux-")):
+        parser.error("--require-wayland requires Linux and --require-gfxlib")
 
     version_match = re.search(
         r"^FBVERSION\s*:=\s*(\d+\.\d+\.\d+)\s*$",
@@ -84,6 +88,13 @@ def main() -> int:
             f"staged libraries missing below {libdir}: {', '.join(missing_archives)}"
         )
 
+    if args.require_wayland:
+        manifest = libdir / "fbgfx-libs.txt"
+        required_links = {"X11", "Xext", "Xpm", "Xrandr", "Xrender", "wayland-client",
+                          "wayland-cursor", "xkbcommon", "wayland-egl", "EGL"}
+        if set(manifest.read_text(encoding="utf-8").splitlines()) != required_links:
+            raise RuntimeError(f"incorrect full graphics dependency manifest: {manifest}")
+
     if args.expected_host.startswith("darwin-"):
         verify_macos_deployment(executable)
         verify_macos_deployment(libdir / "fbrt0.o")
@@ -101,6 +112,10 @@ def main() -> int:
                 raise RuntimeError(f"{name} has no complete graphics object inventory")
             if not any(platform_member in member for member in members):
                 raise RuntimeError(f"{name} omits the {platform_member} platform driver")
+            if args.require_wayland:
+                for driver in ("gfx_wayland", "gfx_driver_wayland", "gfx_driver_opengl_wayland"):
+                    if not any(driver + "." in member for member in members):
+                        raise RuntimeError(f"{name} omits {driver}")
 
     with tempfile.TemporaryDirectory(prefix="freebasic-ng-smoke-") as temporary:
         workdir = Path(temporary)

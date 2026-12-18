@@ -134,7 +134,7 @@ jobs:
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libncurses-dev libffi-dev libx11-dev libxext-dev libxpm-dev libxrandr-dev libxrender-dev libgl-dev libgpm-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libncurses-dev libffi-dev libx11-dev libxext-dev libxpm-dev libxrandr-dev libxrender-dev libgl-dev libgpm-dev pkg-config libwayland-dev libxkbcommon-dev libegl-dev libegl-mesa0 libgl1-mesa-dri wayland-protocols weston xvfb xauth
 
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'
@@ -155,7 +155,9 @@ jobs:
           set -euo pipefail
           python3 scripts/check-version.py
           python3 scripts/fetch-bootstrap-seed.py --target "${{ matrix.expected_host }}" --cache-dir build/seed-check
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFB_BUILD_GFXLIB=ON
+          options=()
+          if [[ "$RUNNER_OS" == Linux ]]; then options+=(-DFB_ENABLE_WAYLAND=ON); fi
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFB_BUILD_GFXLIB=ON "${options[@]}"
           cmake --build build
           cmake --install build --prefix package/freebasic-ng-${{ needs.metadata.outputs.version }}-${{ matrix.name }}
           python3 scripts/verify-installed-fbc.py \
@@ -194,11 +196,17 @@ jobs:
           mkdir -p dist clean-room
           # BSD tar on macOS otherwise serializes Finder metadata as ._ files.
           COPYFILE_DISABLE=1 tar -cJf "$archive" -C package "$root"
+          wayland=()
+          if [[ "$RUNNER_OS" == Linux ]]; then wayland+=(--require-wayland); fi
           python3 scripts/verify-release-archive.py --archive "$archive" \
-            --root "$root" --expected-host "$EXPECTED_HOST"
+            --root "$root" --expected-host "$EXPECTED_HOST" "${wayland[@]}"
           tar -xJf "$archive" -C clean-room
           python3 scripts/verify-installed-fbc.py --prefix "clean-room/$root" \
             --expected-host "$EXPECTED_HOST" --require-gfxlib
+
+      - name: Qualify Wayland and X11 from the extracted archive
+        if: runner.os == 'Linux'
+        run: bash scripts/release/qualify-linux-install.sh clean-room/freebasic-ng-${{ needs.metadata.outputs.version }}-${{ matrix.name }} "${{ matrix.expected_host }}"
 
       - name: Run native Cocoa window tests (extracted archive)
         if: runner.os == 'macOS'
@@ -306,6 +314,9 @@ jobs:
             --work-dir archive-replace)
           python3 scripts/verify-installed-fbc.py --prefix "$active" \
             --expected-host "$EXPECTED_HOST" --require-gfxlib
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash scripts/release/qualify-linux-install.sh "$active" "$EXPECTED_HOST"
+          fi
 
       - name: Replace a previous Windows archive installation
         if: matrix.family == 'windows'
@@ -397,7 +408,8 @@ jobs:
               apt-get install -y --no-install-recommends \
                 build-essential ca-certificates cmake dpkg-dev libffi-dev libgpm-dev \
                 libncurses-dev libx11-dev libxext-dev libxpm-dev \
-                libxrandr-dev libxrender-dev libgl-dev ninja-build python3
+                libxrandr-dev libxrender-dev libgl-dev ninja-build python3 \
+                pkg-config libwayland-dev libxkbcommon-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
               /source/scripts/release/build-debian-package.sh \
                 --source-dir /source --work-dir /work/build --output-dir /out \
                 --version "${VERSION}"
@@ -415,18 +427,8 @@ jobs:
           set -euo pipefail
           package="freebasic-ng_${VERSION}-1_${ARCHITECTURE}.deb"
           docker run --rm --volume "$GITHUB_WORKSPACE/dist:/out:ro" \
-            debian:bookworm-slim bash -euxo pipefail -c '
-              apt-get update
-              apt-get install -y "/out/'"$package"'"
-              printf "Print \\\"FreeBASIC-NG Debian package smoke\\\"\\n" > /tmp/smoke.bas
-              cd /tmp
-              fbc smoke.bas -x smoke
-              test "$(./smoke)" = "FreeBASIC-NG Debian package smoke"
-              printf "#include once \"fbgfx.bi\"\nDim w As Integer, h As Integer, d As Integer\nScreenInfo w, h, d\nPrint \"FreeBASIC-NG Debian graphics smoke\"\n" > /tmp/gfx-smoke.bas
-              fbc -fbgfx gfx-smoke.bas -x gfx-smoke
-              test "$(./gfx-smoke)" = "FreeBASIC-NG Debian graphics smoke"
-              fbc --version | grep -F "Version '"${VERSION}"'"
-            '
+            --volume "$GITHUB_WORKSPACE:/source:ro" debian:bookworm-slim \
+            bash /source/scripts/release/qualify-debian-install.sh "/out/$package"
 
       - id: previous-debian
         name: Download the previous public Debian package
@@ -477,39 +479,13 @@ jobs:
           PREVIOUS_PACKAGE: ${{ steps.previous-debian.outputs.package }}
         run: |
           set -euo pipefail
-          CANDIDATE_PACKAGE="freebasic-ng_${VERSION}-1_${ARCHITECTURE}.deb"
-          export CANDIDATE_PACKAGE
+          package="freebasic-ng_${VERSION}-1_${ARCHITECTURE}.deb"
           docker run --rm \
-            --env VERSION --env PREVIOUS_PACKAGE --env CANDIDATE_PACKAGE \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
             --volume "$GITHUB_WORKSPACE/dist:/candidate:ro" \
             --volume "$RUNNER_TEMP/previous-debian:/previous:ro" \
-            debian:bookworm-slim bash -euxo pipefail -c '
-              apt-get update
-              apt-get install -y "/previous/${PREVIOUS_PACKAGE}"
-              dpkg-query -L freebasic-ng | while IFS= read -r owned; do
-                [[ -f "$owned" || -L "$owned" ]] && printf "%s\\n" "$owned"
-              done | LC_ALL=C sort -u > /tmp/previous-files
-              apt-get install -y "/candidate/${CANDIDATE_PACKAGE}"
-              dpkg-query -W -f="\${Version}" freebasic-ng | grep -Fx "${VERSION}-1"
-              dpkg --verify freebasic-ng
-              dpkg-query -L freebasic-ng | while IFS= read -r owned; do
-                [[ -f "$owned" || -L "$owned" ]] && printf "%s\\n" "$owned"
-              done | LC_ALL=C sort -u > /tmp/current-files
-              while IFS= read -r orphan; do
-                [[ ! -e "$orphan" && ! -L "$orphan" ]] || {
-                  echo "::error::upgrade left unowned file ${orphan}" >&2
-                  exit 1
-                }
-              done < <(comm -23 /tmp/previous-files /tmp/current-files)
-              printf "Print \\\"FreeBASIC-NG Debian upgrade smoke\\\"\\n" > /tmp/smoke.bas
-              cd /tmp
-              fbc smoke.bas -x smoke
-              test "$(./smoke)" = "FreeBASIC-NG Debian upgrade smoke"
-              printf "#include once \"fbgfx.bi\"\nDim w As Integer, h As Integer, d As Integer\nScreenInfo w, h, d\nPrint \"FreeBASIC-NG Debian graphics smoke\"\n" > /tmp/gfx-smoke.bas
-              fbc -fbgfx gfx-smoke.bas -x gfx-smoke
-              test "$(./gfx-smoke)" = "FreeBASIC-NG Debian graphics smoke"
-              fbc --version | grep -F "Version ${VERSION}"
-            '
+            debian:bookworm-slim bash /source/scripts/release/qualify-debian-install.sh \
+            "/candidate/$package" "/previous/$PREVIOUS_PACKAGE"
 
       - name: Generate an SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -901,10 +877,23 @@ jobs:
             runner: ubuntu-24.04-arm
             image: menci/archlinuxarm@sha256:43a69f30992b0acb0936b4cc4be3ab0b83e71db3fa2dfee371866e877ef40393
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: candidate
+
+      - name: Download the previous stable AUR package inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.metadata.outputs.version }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          bash scripts/release/download-previous-linux.sh "$VERSION" "linux-$ARCHITECTURE" "$RUNNER_TEMP/previous-linux"
 
       - name: Build, upgrade and clean-install both qualified AUR packages
         shell: bash
@@ -913,85 +902,11 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/aur-work"
           docker run --rm \
-            --env VERSION \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
             --volume "$GITHUB_WORKSPACE/candidate:/candidate:ro" \
-            --volume "$RUNNER_TEMP/aur-work:/work" \
-            "$IMAGE" bash -euxo pipefail -c '
-              sed -i "/^#DisableSandboxFilesystem/a DisableSandboxFilesystem\\nDisableSandboxSyscalls" /etc/pacman.conf
-              pacman -Syu --noconfirm --needed \
-                base-devel ca-certificates cmake git gpm libffi libx11 libxext \
-                libxpm libxrandr libxrender libglvnd ncurses ninja python
-              useradd --create-home builder
-
-              record_owned_files() {
-                local package_name="$1"
-                pacman -Qql "$package_name" | while IFS= read -r owned; do
-                  [[ -f "$owned" || -L "$owned" ]] && printf "%s\\n" "$owned"
-                done | LC_ALL=C sort -u
-              }
-
-              smoke() {
-                cd /tmp
-                printf "Print \\\"FreeBASIC-NG AUR package smoke\\\"\\n" > smoke.bas
-                fbc smoke.bas -x smoke
-                test "$(./smoke)" = "FreeBASIC-NG AUR package smoke"
-                printf "#include once \"fbgfx.bi\"\nDim w As Integer, h As Integer, d As Integer\nScreenInfo w, h, d\nPrint \"FreeBASIC-NG AUR graphics smoke\"\n" > gfx-smoke.bas
-                fbc -fbgfx gfx-smoke.bas -x gfx-smoke
-                test "$(./gfx-smoke)" = "FreeBASIC-NG AUR graphics smoke"
-                fbc --version | grep -F "Version ${VERSION}"
-              }
-
-              qualify() {
-                package_name="$1"
-                generated="$2"
-                work="/work/${package_name}"
-                previous_work="/work/previous-${package_name}"
-                install -d -o builder -g builder "$work"
-                cp "/candidate/${generated}" "$work/PKGBUILD"
-                sed -i "s#https://github.com/.*/releases/download/[^/]*#file:///candidate#g" "$work/PKGBUILD"
-                chown builder:builder "$work/PKGBUILD"
-                su builder -c "cd \"$work\" && makepkg --cleanbuild --noconfirm"
-                mapfile -t packages < <(find "$work" -maxdepth 1 -type f \
-                  -name "${package_name}-${VERSION}-*.pkg.tar.*" ! -name "*debug*" | sort)
-                test "${#packages[@]}" = 1
-                bsdtar -tf "${packages[0]}" | grep -Fx usr/bin/fbc
-
-                git clone --depth 1 "https://aur.archlinux.org/${package_name}.git" "$previous_work"
-                test -f "$previous_work/PKGBUILD"
-                chown -R builder:builder "$previous_work"
-                su builder -c "cd \"$previous_work\" && makepkg --cleanbuild --noconfirm"
-                mapfile -t previous_packages < <(find "$previous_work" -maxdepth 1 -type f \
-                  -name "${package_name}-*.pkg.tar.*" ! -name "*debug*" | sort)
-                test "${#previous_packages[@]}" = 1
-                pacman -U --noconfirm "${previous_packages[0]}"
-                previous_version=$(pacman -Q "$package_name" | awk "{print \$2}")
-                test "$(vercmp "$previous_version" "${VERSION}-1")" = -1 || {
-                  echo "::error::the published AUR ${package_name} version ($previous_version) is not older than candidate ${VERSION}-1" >&2
-                  return 1
-                }
-                record_owned_files "$package_name" > "$work/previous-files"
-                pacman -U --noconfirm "${packages[0]}"
-                pacman -Q "$package_name" | grep -Fx "${package_name} ${VERSION}-1"
-                pacman -Qk "$package_name"
-                record_owned_files "$package_name" > "$work/current-files"
-                while IFS= read -r orphan; do
-                  [[ ! -e "$orphan" && ! -L "$orphan" ]] || {
-                    echo "::error::upgrade left unowned file ${orphan}" >&2
-                    return 1
-                  }
-                done < <(comm -23 "$work/previous-files" "$work/current-files")
-                smoke
-                pacman -Rdd --noconfirm "$package_name"
-                pacman -U --noconfirm "${packages[0]}"
-                smoke
-                pacman -Rdd --noconfirm "$package_name"
-              }
-
-              qualify freebasic-ng PKGBUILD.freebasic-ng
-              qualify freebasic-ng-bin PKGBUILD.freebasic-ng-bin
-            '
+            --volume "$RUNNER_TEMP/previous-linux:/previous:ro" \
+            "$IMAGE" bash /source/scripts/release/qualify-aur-install.sh /candidate /previous "$VERSION"
 
   preflight-homebrew:
     name: Preflight Homebrew publication

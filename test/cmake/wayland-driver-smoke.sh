@@ -17,7 +17,8 @@ export XDG_RUNTIME_DIR="$work/runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 unset WAYLAND_SOCKET DISPLAY FBGFX
 export WAYLAND_DISPLAY=wayland-smoke
-"$fbc" "$source_file" -x "$work/probe"
+cp "$source_file" "$work/probe.bas"
+"$fbc" "$work/probe.bas" -x "$work/probe"
 weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --idle-time=0 > "$work/weston.log" 2>&1 &
 compositor=$!
 for attempt in {1..50}; do

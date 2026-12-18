@@ -26,6 +26,52 @@ assurance level for a Developer Preview host archive. The archive uses the
 normal `bin`, `include/freebasic` and `lib/freebasic/<host>` layout and requires
 the platform C toolchain at use time; it does not bundle a C toolchain.
 
+## Linux graphics
+
+Starting with the Wayland-enabled release, both Linux native architectures
+ship the native Wayland software and desktop EGL/OpenGL drivers alongside X11.
+An available Wayland display is preferred; X11 remains available when Wayland
+is unavailable or when the application selects `FBGFX=X11`. The installed
+`fbgfx-libs.txt` records the library dependencies for all graphics archive
+variants. APT and both AUR packages install the required link libraries.
+
+For direct archives on Debian 12 or Ubuntu, install the compiler's link-time
+and Mesa dependencies:
+
+```sh
+sudo apt install gcc binutils libncurses-dev libffi-dev libgpm-dev \
+  libx11-dev libxext-dev libxpm-dev libxrandr-dev libxrender-dev libgl-dev \
+  libwayland-dev libxkbcommon-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
+```
+
+On Arch Linux, the equivalent dependencies are:
+
+```sh
+sudo pacman -S --needed gcc binutils ncurses libffi gpm libx11 libxext \
+  libxpm libxrandr libxrender libglvnd wayland libxkbcommon mesa
+```
+
+A native Linux source build can enable the same backend with
+`-DFB_ENABLE_WAYLAND=ON` and `pkg-config` (Arch: `pkgconf`). To build only
+X11 graphics, use `-DFB_ENABLE_WAYLAND=OFF`. A software-only Wayland build
+can use `-DFB_ENABLE_WAYLAND=ON -DFB_DISABLE_X11=ON -DFB_DISABLE_OPENGL=ON`.
+The generic CMake default remains X11-only to preserve existing source builds.
+
+`SCREEN` and `SCREENRES` define the fixed logical framebuffer dimensions.
+Fullscreen is compositor controlled and preserves this framebuffer; `Alt+Enter`
+requests a transition unless `GFX_NO_SWITCH` is set. Keyboard input supports
+ASCII and mapped FreeBASIC scancodes and extended keys. Pointer events use
+surface-relative coordinates. Global window positioning, pointer warping and
+confinement, compose/IME, non-ASCII text, client-side key repeat, fractional
+scaling, mixed OpenGL/BASIC 2D modes and guaranteed monitor synchronization
+are outside the initial Wayland scope. Explicit desktop OpenGL rendering is
+supported. See the [Wayland qualification plan](plans/m9-wayland.md) for the
+runtime tests and compositor constraints.
+
+Upgrade the compiler, headers and runtime archives together. Programs linked
+against an earlier X11-only static graphics archive can still run under X11;
+recompile against the new graphics archives to use native Wayland.
+
 ## macOS output conventions
 
 Native macOS graphics uses an AppKit window and a CoreGraphics framebuffer

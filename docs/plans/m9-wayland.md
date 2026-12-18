@@ -7,8 +7,8 @@ copyright and license notices.
 
 ## Integration (#241)
 
-The Linux CMake option `FB_ENABLE_WAYLAND=ON` selects the backend. The default
-remains off until the runtime and release qualifications in #242 and #243.
+The Linux CMake option `FB_ENABLE_WAYLAND=ON` selects the backend. The generic source-build default remains off. Linux release builds explicitly
+enable the backend.
 The option requires wayland-client, wayland-cursor and xkbcommon development
 packages. EGL and wayland-egl are additionally required when OpenGL is enabled.
 `FB_DISABLE_X11=ON` and `FB_DISABLE_OPENGL=ON` provide a software-only Wayland
@@ -57,11 +57,18 @@ The initial Wayland runtime has explicit limitations:
   The initial backend does not guarantee monitor refresh synchronization,
   hardware acceleration or compositor-specific window decorations.
 
-The option remains opt-in pending release qualification (#243).
+Release builds enable the option explicitly; existing source-build defaults remain unchanged.
 
 ## Release qualification (#243)
 
-After #241 and #242, qualify package dependencies, clean installations and
-upgrades for Linux archives, Debian and AUR. Preserve X11-only builds and
-non-Linux releases. Update the public platform and installation documentation
-when the capability is qualified.
+The Linux archive and Debian candidate jobs build with `FB_ENABLE_WAYLAND=ON`.
+The native PR matrix packages and qualifies the extracted archive and archive
+replacement from the preceding stable release. It installs the `.deb` in two
+fresh Bookworm containers (clean install and predecessor upgrade) and verifies
+all four graphics variants and the dependency manifest. AUR jobs generate the
+actual source and binary PKGBUILDs from the same measured candidate archives,
+build each package, qualify upgrades and clean installation, and verify
+package dependencies. All installed candidates run the #242 compositor tests
+and X11 fallback checks. The release workflow repeats these checks on the exact
+tagged candidate before publication. Source-only X11 builds and non-Linux
+release builds keep their configuration. See the [platform guide](../platform-support.md#linux-graphics).
