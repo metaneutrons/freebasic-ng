@@ -8,6 +8,20 @@ reset this file to the template at the end.
 
 <!-- freebasic-ng:public-release-notes:start -->
 
+## Native Wayland graphics on Linux
+
+The Linux x86_64 and ARM64 archives, Debian packages and both AUR packages
+include native Wayland alongside X11. The compiler links each graphics archive
+using its installed dependency manifest. APT and AUR install the required
+Wayland, XKB, EGL and Mesa dependencies; direct archive users should install
+those libraries as described in the [Linux platform guide](https://github.com/metaneutrons/freebasic-ng/blob/main/docs/platform-support.md#linux-graphics).
+
+The runtime supports shared-memory graphics, mapped keyboard and pointer
+input, fixed logical screens, compositor-controlled fullscreen and explicit
+EGL desktop OpenGL. The platform guide explains the limitations and X11
+fallback. Upgrade the complete compiler installation and recompile existing
+graphics programs to use Wayland.
+
 ## Graphics libraries are included in the Tier 1 packages
 
 The previous host archives and package builds omitted `libfbgfx`. This release

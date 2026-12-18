@@ -14,6 +14,7 @@ def main() -> None:
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--expected-host", required=True)
+    parser.add_argument("--require-wayland", action="store_true")
     args = parser.parse_args()
 
     archive = args.archive
@@ -46,6 +47,10 @@ def main() -> None:
         required.update({f"{libdir}libfbpic.a", f"{libdir}libfbmtpic.a",
                          f"{libdir}libfbgfxpic.a", f"{libdir}libfbgfxmtpic.a",
                          f"{libdir}fbrt0pic.o"})
+    if args.require_wayland:
+        if not args.expected_host.startswith("linux-"):
+            parser.error("--require-wayland requires a Linux archive")
+        required.add(f"{libdir}fbgfx-libs.txt")
     missing = sorted(required - set(names))
     if missing:
         raise RuntimeError("release archive is missing: " + ", ".join(missing))
