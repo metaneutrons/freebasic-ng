@@ -1369,7 +1369,7 @@ private function hLinkFiles( ) as integer
 		scope
 			dim as TSTRSETITEM ptr i = listGetHead(@fbc.darwinframeworks.list)
 			while( i )
-				ldcline += " -framework """ + i->s + """"
+				ldcline += " -framework " + i->s
 				i = listGetNext(i)
 			wend
 		end scope
