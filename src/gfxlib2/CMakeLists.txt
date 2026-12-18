@@ -40,12 +40,31 @@ elseif(UNIX)
         endif()
     endif()
 
-    # FB's OpenGL support lives in the X11 driver: gfx_driver_opengl_x11.c is
-    # the only unix translation unit that defines fb_hGL_GetProcAddress().
-    # Without it, gfx_opengl.c still calls that hook and libfbgfx keeps an
-    # undefined symbol that surfaces when a user program is linked.
-    if(FB_DISABLE_X11)
+    if(FB_ENABLE_WAYLAND)
+        if(NOT FB_TARGET_OS STREQUAL "linux")
+            message(FATAL_ERROR "FB_ENABLE_WAYLAND requires a Linux target")
+        endif()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET
+            wayland-client wayland-cursor xkbcommon)
+        list(APPEND GFXLIB_UNIX_SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/unix/gfx_wayland.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/unix/gfx_driver_wayland.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/unix/wayland_xdg_shell.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/unix/wayland_xdg_decoration.c"
+            "${CMAKE_SOURCE_DIR}/src/rtlib/unix/scancodes_wayland.c")
+        if(NOT FB_DISABLE_OPENGL)
+            pkg_check_modules(WAYLAND_EGL REQUIRED IMPORTED_TARGET wayland-egl egl gl)
+            list(APPEND GFXLIB_UNIX_SOURCES
+                "${CMAKE_CURRENT_SOURCE_DIR}/unix/gfx_driver_opengl_wayland.c")
+        endif()
+    elseif(FB_DISABLE_X11)
         set(FB_DISABLE_OPENGL ON)
+    endif()
+
+    if(FB_DISABLE_X11)
+        # Supplies the platform handle hooks even in a headless build.
+        list(APPEND GFXLIB_UNIX_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/unix/gfx_x11.c")
     endif()
 
     # OS-specific overrides
@@ -98,6 +117,14 @@ function(fb_add_gfxlib_variant target)
     if(_fb_gfx_MULTITHREADED)
         target_compile_definitions(${target} PRIVATE ENABLE_MT)
     endif()
+    if(FB_ENABLE_WAYLAND AND FB_TARGET_OS STREQUAL "linux")
+        target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND)
+        if(NOT FB_DISABLE_OPENGL)
+            target_link_libraries(${target} PRIVATE PkgConfig::WAYLAND_EGL)
+        endif()
+    else()
+        target_compile_definitions(${target} PRIVATE DISABLE_WAYLAND)
+    endif()
     if(FB_DISABLE_X11)
         target_compile_definitions(${target} PRIVATE DISABLE_X11)
     endif()
@@ -127,3 +154,21 @@ endif()
 
 # --- Installation ---
 install(TARGETS ${GFXLIB_TARGETS} ARCHIVE DESTINATION "${FB_INSTALL_LIBDIR}")
+
+# Record capabilities of the installed graphics archives. fbc uses this file
+# instead of probing host libraries which may belong to a different build.
+if(FB_TARGET_OS STREQUAL "linux")
+    set(_gfx_link_libs "")
+    if(NOT FB_DISABLE_X11)
+        string(APPEND _gfx_link_libs "X11\nXext\nXpm\nXrandr\nXrender\n")
+    endif()
+    if(FB_ENABLE_WAYLAND)
+        string(APPEND _gfx_link_libs "wayland-client\nwayland-cursor\nxkbcommon\n")
+        if(NOT FB_DISABLE_OPENGL)
+            string(APPEND _gfx_link_libs "wayland-egl\nEGL\n")
+        endif()
+    endif()
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/fbgfx-libs.txt" "${_gfx_link_libs}")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fbgfx-libs.txt"
+        DESTINATION "${FB_INSTALL_LIBDIR}")
+endif()
