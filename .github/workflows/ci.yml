@@ -223,7 +223,7 @@ jobs:
       - name: Qualify optional Linux Wayland builds
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libegl-dev weston xvfb xauth
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libegl-dev libgl1-mesa-dri wayland-protocols weston xvfb xauth
           for variant in full software disabled; do
             case "$variant" in
               full) options=(-DFB_ENABLE_WAYLAND=ON) ;;
@@ -240,6 +240,8 @@ jobs:
               --expected-host "${{ matrix.expected_host }}" --require-gfxlib
           done
           bash test/cmake/wayland-driver-smoke.sh wayland-full/stage/bin/fbc
+          bash test/wayland/qualify.sh wayland-full/stage/bin/fbc full
+          bash test/wayland/qualify.sh wayland-software/stage/bin/fbc software
 
       - name: Test staged installation (Windows)
         if: matrix.family == 'windows'

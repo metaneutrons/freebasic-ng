@@ -35,7 +35,7 @@ integration of individual patches, including selected open upstream PRs.
 | [#508](https://github.com/freebasic/fbc/pull/508) | [#235](https://github.com/metaneutrons/freebasic-ng/pull/235) | Framework linking adapted to existing Clang driver |
 | [#509](https://github.com/freebasic/fbc/pull/509) | [#231](https://github.com/metaneutrons/freebasic-ng/pull/231) | Darwin C++ interoperability tests adapted |
 | [#510](https://github.com/freebasic/fbc/pull/510) | [#238](https://github.com/metaneutrons/freebasic-ng/pull/238) | Intel Darwin Mach-O GAS64 support adapted |
-| [#511](https://github.com/freebasic/fbc/pull/511) | [#244](https://github.com/metaneutrons/freebasic-ng/pull/244) | Optional native Wayland backend integrated; [runtime qualification](https://github.com/metaneutrons/freebasic-ng/issues/242) pending |
+| [#511](https://github.com/freebasic/fbc/pull/511) | [#244](https://github.com/metaneutrons/freebasic-ng/pull/244) | Optional native Wayland backend integrated; runtime qualification tracked in [#242](https://github.com/metaneutrons/freebasic-ng/issues/242) |
 | [#512](https://github.com/freebasic/fbc/pull/512) | [#218](https://github.com/metaneutrons/freebasic-ng/pull/218) | GAS64 ABI and register fixes backported |
 | [#537](https://github.com/freebasic/fbc/pull/537), [#539](https://github.com/freebasic/fbc/pull/539) | [#224](https://github.com/metaneutrons/freebasic-ng/pull/224) | ELF GNU-stack annotations backported |
 | [#538](https://github.com/freebasic/fbc/pull/538) | [#229](https://github.com/metaneutrons/freebasic-ng/pull/229) | GAS64 variadic and floating-point fixes backported |
