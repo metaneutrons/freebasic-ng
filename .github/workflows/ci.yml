@@ -192,6 +192,22 @@ jobs:
             "build/cpp-interop/${test_case}"
           done
 
+      - name: Qualify Darwin Intel gas64
+        if: matrix.expected_host == 'darwin-x86_64'
+        run: |
+          fbc="$PWD/stage/bin/fbc"
+          mkdir -p build/gas64
+          "$fbc" -gen gas64 -lib -mt -i tests/fbcunit/inc -i tests/fbcunit/src \
+            tests/fbcunit/src/fbcunit.bas tests/fbcunit/src/fbcunit_console.bas \
+            tests/fbcunit/src/fbcunit_report.bas -x build/gas64/libfbcunit.a
+          "$fbc" -gen gas64 -mt -i tests/fbcunit/inc -p build/gas64 -m fbc-tests \
+            tests/fbc-tests.bas tests/crt/darwin-extern-data.bas \
+            tests/functions/udt-result-small.bas -x build/gas64/interop
+          build/gas64/interop --brief-summary
+          "$fbc" -gen gas64 -profgen cycles test/cmake/darwin-gas64-profile.bas \
+            -x build/gas64/profile
+          (cd build/gas64 && ./profile && grep -F '_MEASUREDWORK' gas64-profile.txt)
+
       - name: Smoke-test native Cocoa graphics
         if: runner.os == 'macOS'
         run: python3 scripts/verify-cocoa-gfx.py --prefix stage
