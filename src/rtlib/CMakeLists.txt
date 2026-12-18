@@ -6,12 +6,6 @@
 # Common sources (platform-independent)
 file(GLOB RTLIB_COMMON_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
 
-# Exclude files with platform-specific issues
-if(APPLE)
-    # profile_cycles.c uses ELF section attributes incompatible with Mach-O
-    list(FILTER RTLIB_COMMON_SOURCES EXCLUDE REGEX "profile_cycles\\.c$")
-endif()
-
 # Platform-specific sources
 if(WIN32)
     file(GLOB RTLIB_PLATFORM_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/win32/*.c")
