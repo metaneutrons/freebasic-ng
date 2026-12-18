@@ -97,6 +97,28 @@ descriptor is part of the object-file interface between compiled code and the
 runtime, so macOS object files carrying `DATA` statements are interchangeable
 only between builds that agree on this layout.
 
+### Native frameworks and Intel assembly
+
+For example, the following program links CoreFoundation with the macOS
+compiler driver:
+
+```freebasic
+#inclib "framework:CoreFoundation"
+extern "C"
+    declare function CFAbsoluteTimeGetCurrent() as double
+end extern
+print CFAbsoluteTimeGetCurrent()
+```
+
+Framework requirements survive separate compilation. On Intel Macs,
+`fbc -gen gas64` emits Mach-O assembly. The native Intel CI exercises
+external data accesses, small aggregate returns and the cycle profiler
+(`fbc -gen gas64 -profgen cycles`). The compiler's default C backend
+remains available on both macOS architectures.
+
+`ThreadCreate` uses an 8 MiB default stack on Darwin when the size is
+omitted or zero; explicit sizes retain the platform minimum handling.
+
 ## AmigaOS/m68k target-SDK preview
 
 M3 is deliberately limited to classic AmigaOS/m68k. It is not a Tier 1 native
