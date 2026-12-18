@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.27.0](https://github.com/metaneutrons/freebasic-ng/compare/v1.26.1...v1.27.0) (2026-12-18)
+
+
+### Features
+
+* **darwin:** support framework names in inclib directives ([#235](https://github.com/metaneutrons/freebasic-ng/issues/235)) ([a21851c](https://github.com/metaneutrons/freebasic-ng/commit/a21851c27753a54f9bcc327b4b036adf696180d7))
+* **gas64:** support Mach-O code generation on Intel macOS ([#238](https://github.com/metaneutrons/freebasic-ng/issues/238)) ([0b1b9b6](https://github.com/metaneutrons/freebasic-ng/commit/0b1b9b60f8086759155131e8c8eb9852f2180372))
+
+
+### Bug Fixes
+
+* **compiler:** replace descriptor subtypes when cloning AST scopes ([#234](https://github.com/metaneutrons/freebasic-ng/issues/234)) ([5e68360](https://github.com/metaneutrons/freebasic-ng/commit/5e683600b0d8637191ce862ea52a2db389e228e2))
+* **rtlib:** give Darwin threads an 8 MiB default stack ([#232](https://github.com/metaneutrons/freebasic-ng/issues/232)) ([28d6bd3](https://github.com/metaneutrons/freebasic-ng/commit/28d6bd3592910e8215fc906d2e97104cbebc6181))
+* **rtlib:** restore the Darwin cycle profiler with Mach-O sections ([#237](https://github.com/metaneutrons/freebasic-ng/issues/237)) ([79a2129](https://github.com/metaneutrons/freebasic-ng/commit/79a2129262b29c60864123365721b9e02fd740e7))
+* **tests:** link Darwin C++ interoperability tests with libc++ ([#231](https://github.com/metaneutrons/freebasic-ng/issues/231)) ([6e05832](https://github.com/metaneutrons/freebasic-ng/commit/6e05832040fece6053a89cb0936301e6b93c3064))
+
 ## [1.26.1](https://github.com/metaneutrons/freebasic-ng/compare/v1.26.0...v1.26.1) (2026-12-17)
 
 
