@@ -1335,7 +1335,25 @@ private function hLinkFiles( ) as integer
 			'' or .so's against themselves (ld will fail to read in
 			'' its output file...)
 			if ((checkdllname = FALSE) orelse (i->s <> dllname)) then
-				if( coff_linker and (i->s = "gcc") ) then
+				if( (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN) andalso _
+				    (left( i->s, 10 ) = "framework:") ) then
+					dim as string framework = mid( i->s, 11 )
+					'' Framework names are passed as one Clang argument.
+					if( len( framework ) = 0 ) then
+						errReport( FB_ERRMSG_EMPTYLIBSTRING )
+						exit function
+					end if
+					for j as integer = 0 to len( framework ) - 1
+						select case framework[j]
+						case asc("a") to asc("z"), asc("A") to asc("Z"), _
+						     asc("0") to asc("9"), asc("_"), asc("-"), asc(".")
+						case else
+							errReportEx( FB_ERRMSG_INVALIDCMDOPTION, i->s, -1 )
+							exit function
+						end select
+					next
+					strsetAdd( @fbc.darwinframeworks, framework, TRUE )
+				elseif( coff_linker and (i->s = "gcc") ) then
 					ldcline += " """ + coff_runtime + """"
 				else
 					ldcline += " -l" + i->s
@@ -1629,7 +1647,9 @@ private sub hCollectObjinfo( )
 	i = listGetHead( @fbc.finallibs.list )
 	while( i )
 		'' Not default?
-		if( i->userdata = FALSE ) then
+		if( (i->userdata = FALSE) andalso _
+		    ((fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN) orelse _
+		     (left( i->s, 10 ) <> "framework:")) ) then
 			objinfoReadLib( i->s, @fbc.finallibpaths.list )
 			hReadObjinfo( )
 		end if
