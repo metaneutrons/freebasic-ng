@@ -35,7 +35,6 @@ const GFXDRIVER fb_gfxDriverOpenGLWayland =
 	NULL                    /* void (*update)(void); */
 };
 
-typedef void *(*EGLGETPROCADDRESS)(const char *);
 /* EGL state */
 static EGLDisplay egl_display = EGL_NO_DISPLAY;
 static EGLSurface egl_surface = EGL_NO_SURFACE;
@@ -54,21 +53,13 @@ static void *wayland_gl_getproc(const char *proc)
 	return addr;
 }
 
-static int opengl_window_init(void) {
-	fb_wayland.display_offset = 0;
-	return 0;
-}
-static void opengl_window_exit(void) {
-	/* nothing extra */
-}
-static void opengl_window_idle(void) { }
-
 static int driver_init(char *title, int w, int h, int depth, int refresh_rate, int flags) {
-	const char *const gl_funcs[] = {
-		"glXChooseVisual", NULL
-	};
-	(void)gl_funcs;
+	(void)depth;
 	if (!(flags & DRIVER_OPENGL)) return -1;
+	/* The initial EGL implementation supports explicit OpenGL rendering. */
+	if (__fb_gl_params.init_mode_2d != DRIVER_OGL_2D_NONE || __fb_gl_params.init_scale > 1) return -1;
+	__fb_gl_params.mode_2d = DRIVER_OGL_2D_NONE;
+	__fb_gl_params.scale = 1;
 	fb_hGL_NormalizeParameters(flags);
 	fb_hMemSet(&fb_wayland, 0, sizeof(fb_wayland));
 
@@ -82,33 +73,26 @@ static int driver_init(char *title, int w, int h, int depth, int refresh_rate, i
 		/* fallback */
 		egl_display = eglGetDisplay((EGLNativeDisplayType)fb_wayland.display);
 	}
-	if (!eglInitialize(egl_display, NULL, NULL)) {
-		wl_display_disconnect(fb_wayland.display);
-		fb_wayland.display = NULL;
+	if (!eglInitialize(egl_display, NULL, NULL) || !eglBindAPI(EGL_OPENGL_API))
 		return -1;
-	}
 
 	/* choose config */
 	EGLint attribs[] = {
 		EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
 		EGL_RED_SIZE, __fb_gl_params.color_red_bits,
 		EGL_GREEN_SIZE, __fb_gl_params.color_green_bits,
 		EGL_BLUE_SIZE, __fb_gl_params.color_blue_bits,
 		EGL_ALPHA_SIZE, __fb_gl_params.color_alpha_bits,
 		EGL_DEPTH_SIZE, __fb_gl_params.depth_bits,
+		EGL_STENCIL_SIZE, __fb_gl_params.stencil_bits,
+		EGL_SAMPLES, __fb_gl_params.num_samples,
 		EGL_NONE
 	};
 	EGLConfig config;
 	EGLint num_config;
-	if (!eglChooseConfig(egl_display, attribs, &config, 1, &num_config) || num_config < 1) {
-		eglTerminate(egl_display);
-		egl_display = EGL_NO_DISPLAY;
-		egl_context = EGL_NO_CONTEXT;
-		egl_surface = EGL_NO_SURFACE;
-		wl_display_disconnect(fb_wayland.display);
-		fb_wayland.display = NULL;
+	if (!eglChooseConfig(egl_display, attribs, &config, 1, &num_config) || num_config < 1)
 		return -1;
-	}
 
 	/* load libGL */
 	if (!gl_lib) {
@@ -118,62 +102,24 @@ static int driver_init(char *title, int w, int h, int depth, int refresh_rate, i
 	}
 	fb_hGL_GetProcAddress_ptr = wayland_gl_getproc;
 
-	fb_wayland.init = opengl_window_init;
-	fb_wayland.exit = opengl_window_exit;
-	fb_wayland.update = opengl_window_idle;
+	if (!gl_lib) return -1;
+	if (fb_hWaylandInit(title, w, h, 24, refresh_rate, flags)) return -1;
 
-	int result = fb_hWaylandInit(title, w * ( (__fb_gl_params.scale>1)?__fb_gl_params.scale:1 ), h * ( (__fb_gl_params.scale>1)?__fb_gl_params.scale:1 ), 24, refresh_rate, flags);
-	if (result) {
-		eglTerminate(egl_display);
-		egl_display = EGL_NO_DISPLAY;
-		egl_context = EGL_NO_CONTEXT;
-		egl_surface = EGL_NO_SURFACE;
-		wl_display_disconnect(fb_wayland.display);
-		fb_wayland.display = NULL;
-		return result;
-	}
-
-	/* create egl window */
+	/* Desktop OpenGL compatibility context, as used by the X11 backend. */
 	egl_window = wl_egl_window_create(fb_wayland.surface, fb_wayland.w, fb_wayland.h);
-	fb_wayland.egl_window = egl_window;
+	if (!egl_window) return -1;
 	egl_surface = eglCreatePlatformWindowSurface(egl_display, config, egl_window, NULL);
-	if (egl_surface == EGL_NO_SURFACE) {
-		wl_egl_window_destroy(egl_window);
-		fb_hWaylandExit();
-		return -1;
-	}
-	EGLint ctx_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
-	egl_context = eglCreateContext(egl_display, config, EGL_NO_CONTEXT, ctx_attribs);
-	if (egl_context == EGL_NO_CONTEXT) {
-		/* try default */
-		egl_context = eglCreateContext(egl_display, config, EGL_NO_CONTEXT, NULL);
-	}
-	if (egl_context == EGL_NO_CONTEXT) {
-		eglDestroySurface(egl_display, egl_surface);
-		wl_egl_window_destroy(egl_window);
-		fb_hWaylandExit();
-		return -1;
-	}
-	if (!eglMakeCurrent(egl_display, egl_surface, egl_surface, egl_context)) {
-		eglDestroyContext(egl_display, egl_context);
-		eglDestroySurface(egl_display, egl_surface);
-		wl_egl_window_destroy(egl_window);
-		fb_hWaylandExit();
-		return -1;
-	}
-
-	if (fb_hGL_Init(gl_lib, NULL)) {
-		/* continue anyway */
-	}
-
-	if (__fb_gl_params.mode_2d != DRIVER_OGL_2D_NONE) {
-		fb_hGL_ScreenCreate();
-	}
+	if (egl_surface == EGL_NO_SURFACE) return -1;
+	egl_context = eglCreateContext(egl_display, config, EGL_NO_CONTEXT, NULL);
+	if (egl_context == EGL_NO_CONTEXT) return -1;
+	if (!eglMakeCurrent(egl_display, egl_surface, egl_surface, egl_context)) return -1;
+	if (fb_hGL_Init(gl_lib, NULL)) return -1;
 
 	return 0;
 }
 
 static void driver_exit(void) {
+	fb_hWaylandStop();
 	fb_hGL_GetProcAddress_ptr = NULL;
 	if (egl_display != EGL_NO_DISPLAY) {
 		eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -191,8 +137,6 @@ static void driver_exit(void) {
 
 static void driver_flip(void) {
 	fb_hWaylandLock();
-	if (__fb_gl_params.mode_2d == DRIVER_OGL_2D_MANUAL_SYNC)
-		fb_hGL_SetupProjection();
 	eglSwapBuffers(egl_display, egl_surface);
 	fb_hWaylandUnlock();
 }

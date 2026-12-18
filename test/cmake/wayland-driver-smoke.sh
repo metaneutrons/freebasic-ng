@@ -38,4 +38,5 @@ unset WAYLAND_DISPLAY
 # xvfb-run allocates an isolated display and cleans up after itself.
 test "$(timeout 20s xvfb-run -a "$work/probe")" = X11
 test "$(timeout 20s xvfb-run -a env FBGFX=Wayland "$work/probe")" = X11
+test "$(timeout 20s xvfb-run -a env WAYLAND_DISPLAY=missing-wayland-socket "$work/probe")" = X11
 echo "Wayland selection and X11 fallback passed"
