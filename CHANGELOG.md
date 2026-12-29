@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/metaneutrons/freebasic-ng/compare/v1.28.0...v1.28.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ci:** support macOS Bash in release builds ([#255](https://github.com/metaneutrons/freebasic-ng/issues/255)) ([1193833](https://github.com/metaneutrons/freebasic-ng/commit/119383313f96644efaef1e31f01b6b39a0eba47f))
+
 ## [1.28.0](https://github.com/metaneutrons/freebasic-ng/compare/v1.27.0...v1.28.0) (2026-12-29)
 
 
