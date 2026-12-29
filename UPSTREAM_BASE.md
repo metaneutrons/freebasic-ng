@@ -42,6 +42,7 @@ integration of individual patches, including selected open upstream PRs.
 | [#540](https://github.com/freebasic/fbc/pull/540) | [#226](https://github.com/metaneutrons/freebasic-ng/pull/226), [#230](https://github.com/metaneutrons/freebasic-ng/pull/230) | GAS64 memory operations and small aggregate returns backported |
 | [#541](https://github.com/freebasic/fbc/pull/541) | [#225](https://github.com/metaneutrons/freebasic-ng/pull/225), [#226](https://github.com/metaneutrons/freebasic-ng/pull/226), [#227](https://github.com/metaneutrons/freebasic-ng/pull/227), [#228](https://github.com/metaneutrons/freebasic-ng/pull/228) | Compiler fixes and regressions backported in four PRs |
 | [#547](https://github.com/freebasic/fbc/pull/547) | [#234](https://github.com/metaneutrons/freebasic-ng/pull/234) | Descriptor subtype replacement backported |
+| [#549](https://github.com/freebasic/fbc/pull/549) | [#253](https://github.com/metaneutrons/freebasic-ng/pull/253) | Cast-operator reference return mangling and regression backported |
 
 ## Maintenance
 

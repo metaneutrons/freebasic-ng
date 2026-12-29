@@ -8,6 +8,15 @@ reset this file to the template at the end.
 
 <!-- freebasic-ng:public-release-notes:start -->
 
+## `Operator Cast()` reference return types have distinct symbol names
+
+C++ name mangling now distinguishes cast operators that return by value, by
+reference, or by const reference. Mangled names for by-reference return types
+include `R`, followed by `K` when the referenced type is const. Recompile both
+the definitions and callers of affected operators, including those in static
+and shared libraries, before linking them together. By-value symbol names are
+unchanged.
+
 ## Native Wayland graphics on Linux
 
 The Linux x86_64 and ARM64 archives, Debian packages and both AUR packages
