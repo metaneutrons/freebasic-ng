@@ -197,10 +197,9 @@ jobs:
           mkdir -p dist clean-room
           # BSD tar on macOS otherwise serializes Finder metadata as ._ files.
           COPYFILE_DISABLE=1 tar -cJf "$archive" -C package "$root"
-          wayland=()
-          if [[ "$RUNNER_OS" == Linux ]]; then wayland+=(--require-wayland); fi
-          python3 scripts/verify-release-archive.py --archive "$archive" \
-            --root "$root" --expected-host "$EXPECTED_HOST" "${wayland[@]}"
+          verify_options=(--archive "$archive" --root "$root" --expected-host "$EXPECTED_HOST")
+          if [[ "$RUNNER_OS" == Linux ]]; then verify_options+=(--require-wayland); fi
+          python3 scripts/verify-release-archive.py "${verify_options[@]}"
           tar -xJf "$archive" -C clean-room
           python3 scripts/verify-installed-fbc.py --prefix "clean-room/$root" \
             --expected-host "$EXPECTED_HOST" --require-gfxlib
