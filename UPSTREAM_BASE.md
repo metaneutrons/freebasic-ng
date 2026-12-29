@@ -15,7 +15,7 @@ own versioning, platform support, build system and releases.
 
 Upstream `master` was reviewed through
 [`03b4c6d6ee37be65d153d41e52b5888cbedbe0d3`](https://github.com/freebasic/fbc/commit/03b4c6d6ee37be65d153d41e52b5888cbedbe0d3)
-(2026-12-17), as of 2026-12-18. FreeBASIC-NG's current release is `1.27.0`.
+(2026-12-17), as of 2026-12-18. FreeBASIC-NG's current release is `1.28.1`.
 Changes are selectively backported and adapted to NG's supported targets and
 CMake build. The common ancestor records Git ancestry, while the table records
 integration of individual patches, including selected open upstream PRs.
