@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.28.0](https://github.com/metaneutrons/freebasic-ng/compare/v1.27.0...v1.28.0) (2026-12-29)
+
+
+### Features
+
+* **gfxlib:** integrate optional native Linux Wayland backend ([#244](https://github.com/metaneutrons/freebasic-ng/issues/244)) ([f9778dd](https://github.com/metaneutrons/freebasic-ng/commit/f9778dded93cdeda041856b448ddc69280ea7759))
+* **release:** qualify and enable native Wayland Linux packages ([#249](https://github.com/metaneutrons/freebasic-ng/issues/249)) ([422f72e](https://github.com/metaneutrons/freebasic-ng/commit/422f72e1dab0bc9337102d474615b9c252d19df5))
+
+
+### Bug Fixes
+
+* **compiler:** link Android compiler runtime after program objects ([#247](https://github.com/metaneutrons/freebasic-ng/issues/247)) ([049bfc6](https://github.com/metaneutrons/freebasic-ng/commit/049bfc6597e7815cf370a6c4a7554412ab5f3d40))
+* **compiler:** mangle cast operators returning by reference ([#253](https://github.com/metaneutrons/freebasic-ng/issues/253)) ([f11089e](https://github.com/metaneutrons/freebasic-ng/commit/f11089e3ce3b7ae4295b00f5dfc3de774f88131d))
+* **gfxlib:** qualify native Wayland rendering and input lifecycle ([#248](https://github.com/metaneutrons/freebasic-ng/issues/248)) ([8c01b0b](https://github.com/metaneutrons/freebasic-ng/commit/8c01b0b7e80205086a529c0489e340d2b354e8df))
+
 ## [1.27.0](https://github.com/metaneutrons/freebasic-ng/compare/v1.26.1...v1.27.0) (2026-12-18)
 
 

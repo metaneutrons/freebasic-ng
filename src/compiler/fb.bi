@@ -2,7 +2,7 @@
 #define __FB_BI__
 
 const FB_VER_MAJOR  = "1"  '' x-release-please-major
-const FB_VER_MINOR  = "27" '' x-release-please-minor
+const FB_VER_MINOR  = "28" '' x-release-please-minor
 const FB_VER_PATCH  = "0"  '' x-release-please-patch
 const FB_VERSION    = FB_VER_MAJOR + "." + FB_VER_MINOR + "." + FB_VER_PATCH
 const FB_BUILD_DATE = __DATE__
