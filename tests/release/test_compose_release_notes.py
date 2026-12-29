@@ -66,7 +66,9 @@ class ComposeReleaseNotesTest(unittest.TestCase):
         source = (ROOT / "docs/release-notes/next.md").read_text(encoding="utf-8")
         result, output = self.compose("## Changelog\n", source)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("## Graphics libraries", output)
+        self.assertTrue(output.startswith("## Changelog\n"))
+        self.assertNotIn(BEGIN, output)
+        self.assertNotIn(END, output)
         self.assertNotIn("Template for the next cycle", output)
 
 
