@@ -1001,7 +1001,7 @@ jobs:
     timeout-minutes: 15
     environment: release-apt
     env:
-      ARCHIVE_REPO: metaneutrons/apt-archive
+      ARCHIVE_REPO: metaneutrons/release-hub
     steps:
       - name: Mint an archive-only installation token
         id: token
@@ -1010,7 +1010,7 @@ jobs:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
           owner: metaneutrons
-          repositories: apt-archive
+          repositories: release-hub
           permission-actions: write
           permission-contents: read
 
@@ -1383,7 +1383,7 @@ jobs:
     timeout-minutes: 30
     environment: release-apt
     env:
-      ARCHIVE_REPO: metaneutrons/apt-archive
+      ARCHIVE_REPO: metaneutrons/release-hub
       ARCHIVE_DOMAIN: metaneutrons.cc
       ARCHIVE_HOST: deb.metaneutrons.cc
       ARCHIVE_PROJECT: freebasic-ng
@@ -1396,7 +1396,7 @@ jobs:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
           owner: metaneutrons
-          repositories: apt-archive
+          repositories: release-hub
           permission-actions: write
           permission-contents: read
 
