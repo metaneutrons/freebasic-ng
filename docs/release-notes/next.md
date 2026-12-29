@@ -8,6 +8,11 @@ reset this file to the template at the end.
 
 <!-- freebasic-ng:public-release-notes:start -->
 
+## Upgrading from FreeBASIC-NG 1.27.0
+
+FreeBASIC-NG 1.28.1 is the first published release in the 1.28 series.
+These upgrade notes apply when moving from 1.27.0 or earlier.
+
 ## `Operator Cast()` reference return types have distinct symbol names
 
 C++ name mangling now distinguishes cast operators that return by value, by

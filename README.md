@@ -99,7 +99,7 @@ the trust chain, cache and offline reproduction procedure.
 
 | Platform | Architecture | Status | Notes |
 | --- | --- | --- | --- |
-| Linux | x86_64, ARM64 | Tier 1 host | Native Wayland and X11 graphics since 1.28.0 |
+| Linux | x86_64, ARM64 | Tier 1 host | Native Wayland and X11 graphics since 1.28.1 |
 | macOS | Intel, Apple silicon | Tier 1 host | macOS 11+, native Cocoa/CoreGraphics; no XQuartz |
 | Windows | x86_64, ARM64 | Tier 1 host | Native compiler, runtime and graphics archives |
 | AmigaOS 3 | m68k | Developer-preview target | Cross-built SDK with emulator runtime evidence |
@@ -122,7 +122,7 @@ stack when the size is omitted.
 ## Compatibility and identity
 
 For the `Operator Cast()` symbol change and recompilation requirements, see
-the [1.28.0 release notes](https://github.com/metaneutrons/freebasic-ng/releases/tag/v1.28.0).
+the [1.28.1 release notes](https://github.com/metaneutrons/freebasic-ng/releases/tag/v1.28.1).
 
 FreeBASIC-NG is based on the upstream 1.20.0 development line and aims for
 source compatibility with that base. It does not claim ABI compatibility with
