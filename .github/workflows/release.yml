@@ -3,7 +3,8 @@ name: Release
 # Release Please is the sole tag creator.  It dispatches this workflow against
 # that tag, which makes release identity explicit and prevents a tag push from
 # starting competing publication runs.  A candidate stays a GitHub prerelease
-# until its downloads and all M2 package channels have been qualified.
+# until its downloads and the Homebrew and AUR metadata have been qualified.
+# After promotion the release hub publishes Homebrew, the AUR and APT.
 on:
   workflow_dispatch:
 
@@ -698,12 +699,20 @@ jobs:
           ruby -c candidate/freebasic-ng.rb
           bash -n candidate/PKGBUILD.freebasic-ng candidate/PKGBUILD.freebasic-ng-bin
           test "$(grep -Fc "/releases/download/${TAG}/" candidate/freebasic-ng.rb)" = 2
+          # The hub publishes these files as .SRCINFO.
+          for package in freebasic-ng freebasic-ng-bin; do
+            docker run --rm --interactive --user nobody --workdir /tmp \
+              archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f \
+              bash -c 'cat > PKGBUILD && makepkg --printsrcinfo' \
+              < "candidate/PKGBUILD.${package}" > "candidate/${package}.SRCINFO"
+            grep -Fqx "$(printf '\tpkgver = %s' "$VERSION")" "candidate/${package}.SRCINFO"
+          done
 
       - name: Sign and attest the generated channel metadata
         shell: bash
         run: |
           set -euo pipefail
-          for subject in candidate/freebasic-ng.rb candidate/PKGBUILD.freebasic-ng candidate/PKGBUILD.freebasic-ng-bin; do
+          for subject in candidate/freebasic-ng.rb candidate/PKGBUILD.freebasic-ng{,-bin} candidate/freebasic-ng{,-bin}.SRCINFO; do
             cosign sign-blob --yes --bundle "${subject}.sigstore.json" "$subject"
           done
 
@@ -713,6 +722,8 @@ jobs:
             candidate/freebasic-ng.rb
             candidate/PKGBUILD.freebasic-ng
             candidate/PKGBUILD.freebasic-ng-bin
+            candidate/freebasic-ng.SRCINFO
+            candidate/freebasic-ng-bin.SRCINFO
 
       - name: Write the signed checksum inventory
         shell: bash
@@ -908,102 +919,17 @@ jobs:
             --volume "$RUNNER_TEMP/previous-linux:/previous:ro" \
             "$IMAGE" bash /source/scripts/release/qualify-aur-install.sh /candidate /previous "$VERSION"
 
-  preflight-homebrew:
-    name: Preflight Homebrew publication
-    needs: metadata
-    if: needs.metadata.outputs.is_prerelease == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: release-homebrew
-    env:
-      TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
-    steps:
-      - name: Validate the configured tap coordinates
-        id: tap
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! "$TAP_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-            echo '::error::HOMEBREW_TAP_REPO must be owner/repository'
-            exit 1
-          fi
-          echo "owner=${TAP_REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "repo=${TAP_REPO##*/}" >> "$GITHUB_OUTPUT"
-
-      - name: Mint a tap-only installation token
-        id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ steps.tap.outputs.owner }}
-          repositories: ${{ steps.tap.outputs.repo }}
-          permission-administration: read
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Prove the token scope and protected default branch
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          set -euo pipefail
-          mapfile -t reach < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$TAP_REPO" ]]; then
-            echo "::error::the tap token reaches ${#reach[@]} repositories, expected only ${TAP_REPO}"
-            exit 1
-          fi
-          gh api "repos/${TAP_REPO}/branches/main" --jq '.protected' | grep -Fx true
-
-  preflight-aur:
-    name: Preflight AUR publication
-    needs: metadata
-    if: needs.metadata.outputs.is_prerelease == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: release-aur
-    env:
-      AUR_SOURCE_PACKAGE_NAME: ${{ vars.AUR_SOURCE_PACKAGE_NAME }}
-      AUR_BINARY_PACKAGE_NAME: ${{ vars.AUR_BINARY_PACKAGE_NAME }}
-      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-      AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
-    steps:
-      - name: Verify package identities and read-only SSH access
-        shell: bash
-        run: |
-          set -euo pipefail
-          for package in "$AUR_SOURCE_PACKAGE_NAME" "$AUR_BINARY_PACKAGE_NAME"; do
-            [[ "$package" =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || {
-              echo '::error::AUR package names must be lowercase package basenames'; exit 1;
-            }
-          done
-          [[ "$AUR_SOURCE_PACKAGE_NAME" != "$AUR_BINARY_PACKAGE_NAME" ]] || {
-            echo '::error::AUR source and binary package names must differ'; exit 1;
-          }
-          ssh_dir="$RUNNER_TEMP/aur-preflight"
-          install -d -m 0700 "$ssh_dir"
-          trap 'command rm -rf "$ssh_dir"' EXIT
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$ssh_dir/aur"
-          printf '%s\n' "$AUR_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          chmod 0600 "$ssh_dir/aur"
-          ssh-keygen -F aur.archlinux.org -f "$ssh_dir/known_hosts" >/dev/null
-          ssh -i "$ssh_dir/aur" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-            aur@aur.archlinux.org help >/dev/null
-
-  preflight-apt:
-    name: Preflight APT archive dispatch
+  preflight-hub:
+    name: Preflight release hub requests
     needs: metadata
     if: needs.metadata.outputs.is_prerelease == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release-apt
-    env:
-      ARCHIVE_REPO: metaneutrons/release-hub
     steps:
-      - name: Mint an archive-only installation token
+      # The release hub publishes Homebrew, the AUR and APT. All this repository
+      # needs is the App that may start the hub's workflows.
+      - name: Mint an installation token for the hub only
         id: token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -1012,20 +938,25 @@ jobs:
           owner: metaneutrons
           repositories: release-hub
           permission-actions: write
-          permission-contents: read
 
-      - name: Prove the token scope and active archive workflow
+      - name: Prove the token scope and the active hub workflows
         shell: bash
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
           set -euo pipefail
           mapfile -t reach < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$ARCHIVE_REPO" ]]; then
-            echo "::error::the archive token reaches ${#reach[@]} repositories, expected only ${ARCHIVE_REPO}"
+          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != metaneutrons/release-hub ]]; then
+            echo "::error::the hub token reaches ${#reach[@]} repositories, expected only metaneutrons/release-hub"
             exit 1
           fi
-          gh api "repos/${ARCHIVE_REPO}/actions/workflows/publish.yml" --jq .state | grep -Fx active
+          for workflow in publish.yml publish-homebrew.yml publish-aur.yml; do
+            state=$(gh api "repos/metaneutrons/release-hub/actions/workflows/${workflow}" --jq .state)
+            [[ "$state" == active ]] || {
+              echo "::error::${workflow} of the release hub is ${state}"
+              exit 1
+            }
+          done
 
   stage:
     name: Publish the verified prerelease
@@ -1034,9 +965,7 @@ jobs:
       - candidate
       - homebrew-qualify
       - aur-qualify
-      - preflight-homebrew
-      - preflight-aur
-      - preflight-apt
+      - preflight-hub
     if: >-
       always() &&
       needs.metadata.result == 'success' &&
@@ -1044,9 +973,7 @@ jobs:
       needs.homebrew-qualify.result == 'success' &&
       needs.aur-qualify.result == 'success' &&
       (needs.metadata.outputs.is_prerelease == 'true' ||
-      (needs.preflight-homebrew.result == 'success' &&
-      needs.preflight-aur.result == 'success' &&
-      needs.preflight-apt.result == 'success'))
+      needs.preflight-hub.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1093,274 +1020,13 @@ jobs:
           (cd isolated && sha256sum -c SHA256SUMS)
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
 
-  publish-homebrew:
-    name: Publish the Homebrew formula
-    needs: [metadata, stage, preflight-homebrew]
-    if: needs.metadata.outputs.is_prerelease == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    environment: release-homebrew
-    env:
-      TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
-      VERSION: ${{ needs.metadata.outputs.version }}
-      TAG: ${{ needs.metadata.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-candidate
-          path: candidate
-
-      - name: Validate the configured tap coordinates
-        id: tap
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! "$TAP_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-            echo '::error::HOMEBREW_TAP_REPO must be owner/repository'
-            exit 1
-          fi
-          echo "owner=${TAP_REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "repo=${TAP_REPO##*/}" >> "$GITHUB_OUTPUT"
-
-      - name: Mint a tap-only installation token
-        id: token-open
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ steps.tap.outputs.owner }}
-          repositories: ${{ steps.tap.outputs.repo }}
-          permission-administration: read
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Prove that the token reaches only the tap
-        id: bot
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          APP_SLUG: ${{ steps.token-open.outputs.app-slug }}
-        run: |
-          set -euo pipefail
-          mapfile -t reach < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          printf 'the token reaches: %s\n' "${reach[*]:-nothing}"
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$TAP_REPO" ]]; then
-            echo "::error::the tap token reaches ${#reach[@]} repositories, expected only ${TAP_REPO}"
-            exit 1
-          fi
-          login="${APP_SLUG}[bot]"
-          id=$(gh api "/users/${login}" --jq .id)
-          [[ -n "$id" && "$id" != null ]] || { echo '::error::the App bot has no public user id'; exit 1; }
-          echo "login=$login" >> "$GITHUB_OUTPUT"
-          echo "email=${id}+${login}@users.noreply.github.com" >> "$GITHUB_OUTPUT"
-
-      - name: Open the measured formula update
-        id: update
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          TAP_TOKEN: ${{ steps.token-open.outputs.token }}
-          BOT_LOGIN: ${{ steps.bot.outputs.login }}
-          BOT_EMAIL: ${{ steps.bot.outputs.email }}
-        run: |
-          set -euo pipefail
-          source_formula="$GITHUB_WORKSPACE/candidate/freebasic-ng.rb"
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" "$RUNNER_TEMP/tap"
-          cd "$RUNNER_TEMP/tap"
-          if [[ -f Formula/freebasic-ng.rb ]] && cmp -s "$source_formula" Formula/freebasic-ng.rb; then
-            echo 'pr=' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          branch="release/freebasic-ng-${VERSION}-${GITHUB_RUN_ID}"
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          git switch -c "$branch"
-          install -m 0644 "$source_formula" Formula/freebasic-ng.rb
-          git config user.name "$BOT_LOGIN"
-          git config user.email "$BOT_EMAIL"
-          git add Formula/freebasic-ng.rb
-          if [[ -x scripts/generate-readme.sh ]]; then
-            scripts/generate-readme.sh
-            git add README.md
-          fi
-          git commit -m "freebasic-ng ${VERSION}"
-          git push -u origin "$branch"
-          pr=$(gh pr create --repo "$TAP_REPO" --base main --head "$branch" \
-            --title "freebasic-ng ${VERSION}" \
-            --body "Automated update from verified ${TAG} candidate assets.")
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          head=$(gh pr view "$pr" --repo "$TAP_REPO" --json headRefOid --jq .headRefOid)
-          echo "head=$head" >> "$GITHUB_OUTPUT"
-
-      - name: Remove an orphaned tap branch
-        if: failure() && steps.update.outputs.branch != '' && steps.update.outputs.pr == ''
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          BRANCH: ${{ steps.update.outputs.branch }}
-        run: gh api -X DELETE "repos/${TAP_REPO}/git/refs/heads/${BRANCH}"
-
-      - name: Require the tap's own qualification
-        if: steps.update.outputs.pr != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-          EXPECTED_HEAD: ${{ steps.update.outputs.head }}
-        run: |
-          timeout --verbose 45m bash scripts/release/wait-for-homebrew-qualification.sh "$TAP_REPO" "$PR" "$EXPECTED_HEAD"
-
-      - name: Mint a fresh token for the merge
-        id: token-merge
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ steps.tap.outputs.owner }}
-          repositories: ${{ steps.tap.outputs.repo }}
-          permission-administration: read
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Recheck and merge the qualified formula
-        if: steps.update.outputs.pr != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-merge.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-          EXPECTED_HEAD: ${{ steps.update.outputs.head }}
-        run: |
-          set -euo pipefail
-          current_head=$(gh pr view "$PR" --repo "$TAP_REPO" --json headRefOid --jq .headRefOid)
-          [[ "$current_head" == "$EXPECTED_HEAD" ]] || {
-            echo '::error::the formula pull request changed after qualification'; exit 1;
-          }
-          branch=$(gh api "repos/${TAP_REPO}/branches/main")
-          [[ $(printf '%s' "$branch" | jq -r .protected) == true ]] || {
-            echo '::error::tap main is not protected'; exit 1;
-          }
-          gh pr merge "$PR" --repo "$TAP_REPO" --squash --delete-branch --match-head-commit "$EXPECTED_HEAD"
-
-      - name: Verify the formula on protected main
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-merge.outputs.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/${TAP_REPO}/contents/Formula/freebasic-ng.rb?ref=main" \
-            --jq .content | base64 --decode > "$RUNNER_TEMP/published.rb"
-          cmp "$RUNNER_TEMP/published.rb" candidate/freebasic-ng.rb
-
-  publish-aur:
-    name: Publish both AUR packages
-    needs: [metadata, stage, preflight-aur, publish-homebrew]
-    if: needs.metadata.outputs.is_prerelease == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    environment: release-aur
-    env:
-      VERSION: ${{ needs.metadata.outputs.version }}
-      AUR_SOURCE_PACKAGE_NAME: ${{ vars.AUR_SOURCE_PACKAGE_NAME }}
-      AUR_BINARY_PACKAGE_NAME: ${{ vars.AUR_BINARY_PACKAGE_NAME }}
-      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-      AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-candidate
-          path: candidate
-
-      - name: Publish the generated PKGBUILDs through pinned SSH
-        shell: bash
-        run: |
-          set -euo pipefail
-          for package in "$AUR_SOURCE_PACKAGE_NAME" "$AUR_BINARY_PACKAGE_NAME"; do
-            [[ "$package" =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || {
-              echo '::error::AUR package names must be lowercase package basenames'; exit 1;
-            }
-          done
-          [[ "$AUR_SOURCE_PACKAGE_NAME" != "$AUR_BINARY_PACKAGE_NAME" ]] || {
-            echo '::error::AUR source and binary package names must differ'; exit 1;
-          }
-          install -d -m 0700 "$RUNNER_TEMP/ssh"
-          install -m 0600 /dev/null "$RUNNER_TEMP/ssh/aur"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/aur"
-          printf '%s\n' "$AUR_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
-          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/ssh/aur -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts"
-          ssh -i "$RUNNER_TEMP/ssh/aur" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts" \
-            aur@aur.archlinux.org help >/dev/null
-
-          publish_one() {
-            local package="$1"
-            local generated="$2"
-            local work="$RUNNER_TEMP/aur-${package}"
-            local count
-            count=$(curl --fail --silent --show-error --get \
-              --data-urlencode 'v=5' --data-urlencode 'type=info' \
-              --data-urlencode "arg[]=${package}" https://aur.archlinux.org/rpc/ | \
-              jq -r .resultcount)
-            case "$count" in
-              0)
-                git init --initial-branch=master "$work"
-                git -C "$work" remote add origin "ssh://aur@aur.archlinux.org/${package}.git"
-                ;;
-              1)
-                git clone "ssh://aur@aur.archlinux.org/${package}.git" "$work"
-                ;;
-              *)
-                echo "::error::AUR RPC returned ${count} records for ${package}"; return 1;
-                ;;
-            esac
-            install -m 0644 "$GITHUB_WORKSPACE/candidate/${generated}" "$work/PKGBUILD"
-            docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
-              --volume "$work:/pkg" --workdir /pkg \
-              archlinux:base-devel@sha256:a26046b7363dad8e2614858f4313949ae9b05c9c5f31de343a54864b9e20806f \
-              makepkg --printsrcinfo > "$work/.SRCINFO"
-            if [[ -z $(git -C "$work" status --short) ]]; then
-              echo "AUR ${package} already has this metadata"
-              return 0
-            fi
-            git -C "$work" config user.name 'freebasic-ng release automation'
-            git -C "$work" config user.email 'aur@metaneutrons.github.io'
-            git -C "$work" add PKGBUILD .SRCINFO
-            git -C "$work" commit -m "${package} ${VERSION}-1"
-            git -C "$work" push origin HEAD:master
-          }
-
-          publish_one "$AUR_SOURCE_PACKAGE_NAME" PKGBUILD.freebasic-ng
-          publish_one "$AUR_BINARY_PACKAGE_NAME" PKGBUILD.freebasic-ng-bin
-
-      - name: Verify the public AUR metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          for package in "$AUR_SOURCE_PACKAGE_NAME" "$AUR_BINARY_PACKAGE_NAME"; do
-            for attempt in {1..20}; do
-              if curl --fail --silent --show-error --get \
-                --data-urlencode 'v=5' --data-urlencode 'type=info' \
-                --data-urlencode "arg[]=${package}" https://aur.archlinux.org/rpc/ | \
-                jq -e --arg version "${VERSION}-1" \
-                  '.resultcount == 1 and .results[0].Version == $version' >/dev/null; then
-                break
-              fi
-              [[ "$attempt" != 20 ]] || {
-                echo "::error::AUR did not publish ${package} ${VERSION}-1"; exit 1;
-              }
-              sleep 15
-            done
-          done
-
   promote:
     name: Promote the fully qualified release
-    needs: [metadata, stage, publish-homebrew, publish-aur]
-    if: needs.metadata.outputs.is_prerelease == 'false'
+    needs: [metadata, stage]
+    if: >-
+      !cancelled() &&
+      needs.stage.result == 'success' &&
+      needs.metadata.outputs.is_prerelease == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1375,98 +1041,30 @@ jobs:
           set -euo pipefail
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
 
-  archive-dispatch:
-    name: Hand the release to the APT archive
-    needs: [metadata, preflight-apt, promote]
-    if: needs.metadata.outputs.is_prerelease == 'false'
+  # Each channel is a separate job, so a failed one can be repeated alone. The
+  # hub reads the public result back before its run succeeds.
+  publish-channels:
+    name: Publish ${{ matrix.project }} to ${{ matrix.channel }}
+    needs: [metadata, promote]
+    if: >-
+      !cancelled() &&
+      needs.promote.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 120
     environment: release-apt
-    env:
-      ARCHIVE_REPO: metaneutrons/release-hub
-      ARCHIVE_DOMAIN: metaneutrons.cc
-      ARCHIVE_HOST: deb.metaneutrons.cc
-      ARCHIVE_PROJECT: freebasic-ng
-      VERSION: ${{ needs.metadata.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: homebrew, project: freebasic-ng }
+          - { channel: aur, project: freebasic-ng }
+          - { channel: aur, project: freebasic-ng-bin }
+          - { channel: apt, project: freebasic-ng }
     steps:
-      - name: Mint an archive-only installation token
-        id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: metaneutrons/release-hub/request@48769503007b51b280c39249257088f2564033ef # main
         with:
+          channel: ${{ matrix.channel }}
+          project: ${{ matrix.project }}
+          tag: ${{ needs.metadata.outputs.tag }}
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
-          owner: metaneutrons
-          repositories: release-hub
-          permission-actions: write
-          permission-contents: read
-
-      - name: Prove that the token reaches only the archive
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          set -euo pipefail
-          mapfile -t reach < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$ARCHIVE_REPO" ]]; then
-            echo "::error::the archive token reaches ${#reach[@]} repositories, expected only ${ARCHIVE_REPO}"
-            exit 1
-          fi
-
-      - name: Dispatch and observe the archive publication
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          set -euo pipefail
-          branch=$(gh api "repos/${ARCHIVE_REPO}" --jq .default_branch)
-          before=$(gh run list --repo "$ARCHIVE_REPO" --workflow=publish.yml \
-            --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-          gh workflow run publish.yml --repo "$ARCHIVE_REPO" --ref "$branch" \
-            -f domain="$ARCHIVE_DOMAIN" -f project="$ARCHIVE_PROJECT"
-          run_id=0
-          for _ in {1..24}; do
-            sleep 5
-            candidate=$(gh run list --repo "$ARCHIVE_REPO" --workflow=publish.yml \
-              --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-            if [[ "$candidate" != "$before" ]]; then run_id="$candidate"; break; fi
-          done
-          [[ "$run_id" != 0 ]] || { echo '::error::the archive dispatch started no run'; exit 1; }
-          gh run watch "$run_id" --repo "$ARCHIVE_REPO" --exit-status --interval 20
-
-      - name: Verify the archive through Acquire-By-Hash
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="https://${ARCHIVE_HOST}"
-          curl --fail --silent --show-error --location \
-            "${base}/dists/rolling/InRelease" -o "$RUNNER_TEMP/InRelease"
-          for arch in amd64 arm64; do
-            path="main/binary-${arch}/Packages.gz"
-            digest=$(ARCH_PATH="$path" python3 - "$RUNNER_TEMP/InRelease" <<'PY'
-          import os
-          import re
-          import sys
-
-          wanted = os.environ["ARCH_PATH"]
-          field = re.compile(r"^[A-Za-z][A-Za-z0-9-]*:")
-          in_sha512 = False
-          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-              if field.match(line):
-                  in_sha512 = line.startswith("SHA512:")
-                  continue
-              if in_sha512 and line.startswith(" "):
-                  parts = line.split()
-                  if len(parts) == 3 and parts[2] == wanted:
-                      print(parts[0])
-                      break
-          PY
-          )
-            [[ -n "$digest" ]] || { echo "::error::InRelease has no SHA512 for ${path}"; exit 1; }
-            curl --fail --silent --show-error --location \
-              "${base}/dists/rolling/main/binary-${arch}/by-hash/SHA512/${digest}" \
-              -o "$RUNNER_TEMP/Packages-${arch}.gz"
-            [[ $(sha512sum "$RUNNER_TEMP/Packages-${arch}.gz" | cut -d' ' -f1) == "$digest" ]] || {
-              echo "::error::by-hash mismatch for ${path}"; exit 1;
-            }
-            gzip -dc "$RUNNER_TEMP/Packages-${arch}.gz" | grep -Fqx "Version: ${VERSION}-1"
-          done
